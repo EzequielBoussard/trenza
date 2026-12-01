@@ -71,9 +71,8 @@ function maskLength(mask) {
   return null;
 }
 
-// En minúscula y con el tramo de ceros más largo como "::", como pide el RFC 5952.
-function formatIPv6(value) {
-  const groups = Array.from({ length: 8 }, (_, index) => Number((value >> BigInt(112 - index * 16)) & 0xffffn));
+// Los 8 grupos en minúscula y con el tramo de ceros más largo como "::", como pide el RFC 5952.
+export function ipv6Text(groups) {
   let best = { at: -1, length: 1 };
   for (let at = 0; at < 8; at++) {
     let length = 0;
@@ -86,7 +85,7 @@ function formatIPv6(value) {
 }
 
 function formatAddress(value, width) {
-  if (width === 128) return formatIPv6(value);
+  if (width === 128) return ipv6Text(Array.from({ length: 8 }, (_, index) => Number((value >> BigInt(112 - index * 16)) & 0xffffn)));
   return [24n, 16n, 8n, 0n].map((shift) => String((value >> shift) & 255n)).join('.');
 }
 

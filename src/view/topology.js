@@ -1,12 +1,11 @@
 import { countOf, getLocale, t } from '../i18n.js';
 import {
-  ADDRESS_FONT,
   CATEGORY_GLYPHS,
-  LABEL_FONT,
   LABEL_REACH_BELOW,
   LABEL_TYPE,
   LEGEND_ENTRIES,
   halfLabelWidth,
+  labelMeasurer,
   partitionDevices,
   planLabels,
   projectIntoRect,
@@ -129,23 +128,6 @@ function element(name, attributes = {}) {
   const node = document.createElementNS(SVG_NS, name);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
   return node;
-}
-
-// Cada texto se mide una vez: la búsqueda del ancho reparte la red decenas de veces.
-function labelMeasurer() {
-  const context = document.createElement('canvas').getContext('2d');
-  const measured = (font) => {
-    const widths = new Map();
-    return (text) => {
-      if (!widths.has(text)) {
-        context.font = font;
-        widths.set(text, context.measureText(text).width);
-      }
-      return widths.get(text);
-    };
-  };
-
-  return { nameWidth: measured(LABEL_FONT), addressWidth: measured(ADDRESS_FONT) };
 }
 
 // Una casa para volver a la vista de apertura, con la red entera.
@@ -302,7 +284,7 @@ export class TopologyView {
 
       const cable = LEGEND_ENTRIES.find((entry) => entry.thread === thread);
       const details = [
-        `${names.get(link.from)} ${link.fromPort} ↔ ${names.get(link.to)} ${link.toPort}`,
+        `${names.get(link.from)} ${link.fromPort} ${t('panel.connectedTo')} ${names.get(link.to)} ${link.toPort}`,
         t(cable.key),
       ];
       if (link.length > 0) details.push(`${meters.format(link.length)} m`);

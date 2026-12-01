@@ -110,7 +110,9 @@ test('la red de ejemplo abre en /demo sin errores ni bloqueos de la política', 
   assert.equal(await tab.evaluate("new URL(document.querySelector('link[rel=canonical]').href).pathname"), '/demo');
   // La red de ejemplo tiene 2 errores de verdad; las 2 tablets con una 169.254 andan por Wi-Fi.
   assert.deepEqual(await tab.evaluate("[...document.querySelectorAll('.review__item')].map((item) => item.textContent.split(' ')[0])"),
-    ['192.168.10.21', 'IoT022']);
+    ['IoT20', 'IoT022']);
+  // El aviso y su arreglo van en renglones distintos, pero el lector los arma en un solo texto.
+  assert.equal(await tab.evaluate("[...document.querySelectorAll('.review__fix')].every((fix) => /\\s$/.test(fix.previousSibling.textContent))"), true);
   assert.equal(await tab.evaluate("document.querySelectorAll('.node .node__flag').length"), 3, 'IoT20, IoT21 e IoT022 llevan la marca');
   assert.ok(await tab.evaluate("document.querySelector('.panel').textContent.includes('Example network from a 2021 course, unedited. The warnings')"));
   assert.equal(await tab.evaluate("document.querySelectorAll('.review__item .review__fix').length"), 2);
@@ -137,6 +139,14 @@ test('la red de ejemplo abre en /demo sin errores ni bloqueos de la política', 
   const cabled = await tab.evaluate("[...document.querySelectorAll('.connections__port')].map((port) => port.textContent)");
   assert.equal(cabled.length, 22);
   assert.deepEqual(cabled.slice(0, 3), ['FastEthernet0/1', 'FastEthernet0/2', 'FastEthernet0/3']);
+
+  // Un aviso marcado no pasa al archivo siguiente: ahí Escape no tiene nada que decir.
+  await tab.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), document.querySelector('.review__show').click()");
+  await tab.chooseFile('[data-file-input]', saveFile('red.pkt', buildLegacyFile(LAB)));
+  await tab.waitFor("document.querySelector('[data-file-name]').textContent === 'red.pkt' && document.querySelector('svg.topology .node')");
+  await tab.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  assert.equal(await tab.evaluate("document.querySelector('.rail [role=status]').textContent"), '');
   assert.deepEqual(tab.problems, []);
   await tab.close();
 });
@@ -410,6 +420,11 @@ test('una tabla o un bloque que se desplaza es una parada del tabulador con nomb
     return [stops, up, right, document.activeElement === rows[3]];
   })()`);
   assert.deepEqual(grid, [1, '#', 'Time', true]);
+
+  // Elegir se dice por la región del filtro: TalkBack calla cuando cambia aria-selected.
+  await tab.waitFor("document.querySelector('.rail [role=status]').textContent === 'Packet 4 selected'");
+  await tab.evaluate("document.querySelectorAll('.packet-row')[5].dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))");
+  await tab.waitFor("document.querySelector('.rail [role=status]').textContent === '2 packets selected'");
   await tab.close();
 });
 
@@ -574,7 +589,7 @@ test('el diálogo de exportar entra directo al nombre y entrega PNG, inventario 
     const bitmap = await createImageBitmap(await item.getType('image/png'));
     return [document.querySelector('[role=status]').textContent, bitmap.width, bitmap.height];
   })()`);
-  assert.deepEqual(copied, ['Image copied (1920×1080 px).', 1920, 1080]);
+  assert.deepEqual(copied, ['Image copied (1920×1080 px)', 1920, 1080]);
   assert.deepEqual(tab.problems, []);
   await tab.close();
 });
@@ -612,6 +627,7 @@ test('el buscador encuentra por subred y por VLAN, y el camino entre 2 equipos s
 
   await tab.evaluate("[...document.querySelectorAll('.rail button')].find((b) => b.textContent.startsWith('PC1')).click()");
   await tab.waitFor("document.querySelector('.path select')");
+  await tab.waitFor("document.querySelector('.rail [role=status]').textContent === 'PC1 selected'");
   const path = await tab.evaluate(`(() => {
     const select = document.querySelector('.path select');
     select.value = [...select.options].find((option) => option.text === 'R1').value;

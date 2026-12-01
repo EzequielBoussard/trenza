@@ -5,7 +5,7 @@ import { accessVlans, subnetsOf } from '../pkt/query.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function createElement(tag, className, textContent) {
+export function createElement(tag, className, textContent) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (textContent !== undefined) node.textContent = textContent;
@@ -66,13 +66,14 @@ function dataTable(headings, rows) {
   const body = createElement('tbody');
   for (const cells of rows) {
     const row = createElement('tr');
-    for (const { text, sub, mono, wrap, lines } of cells) {
+    for (const { text, sub, mono, wrap, lines, title } of cells) {
       const className = [mono && 'table__mono', wrap && 'table__wrap', lines && 'table__lines']
         .filter(Boolean).join(' ');
       const cell = createElement('td', className || null);
       if (wrap) cell.append(...withPortBreaks(text));
       else cell.textContent = text;
       if (sub) cell.append(subLine(sub));
+      if (title) cell.title = title;
       row.append(cell);
     }
     body.append(row);
@@ -83,45 +84,18 @@ function dataTable(headings, rows) {
 }
 
 // La máscara va debajo de la dirección y más tenue: en una columna aparte la tabla no entra en
-// el panel, y para quien sólo quiere saber la dirección es un dato secundario.
-function addressCell({ address, mask }) {
-  const cell = createElement('td', 'table__mono', address);
-  if (mask) cell.append(subLine(mask));
-  return cell;
-}
-
+// el panel, y para quien sólo quiere saber la dirección es un dato secundario. La MAC, igual.
 function interfaceTable(interfaces) {
-  const table = createElement('table', 'table');
-  const head = createElement('thead');
-  const headRow = createElement('tr');
-  for (const key of ['table.interface', 'table.address', 'table.state']) {
-    headRow.append(createElement('th', null, t(key)));
-  }
-  head.append(headRow);
-
-  const body = createElement('tbody');
-  for (const entry of interfaces) {
+  return dataTable(['table.interface', 'table.address', 'table.state'], interfaces.flatMap((entry) => {
     const addresses = entry.addresses.length > 0 ? entry.addresses : [{ address: '-' }];
-    // Sin nombre en el archivo vale la clase de puerto, y la MAC va debajo como dato secundario.
+    // Sin nombre en el archivo vale la clase de puerto.
     const label = entry.name || entry.kind || entry.mac || '-';
-    for (const address of addresses) {
-      const row = createElement('tr');
-      const name = createElement('td', 'table__mono');
-      name.append(...withPortBreaks(label));
-      if (entry.mac && entry.mac !== label && address === addresses[0]) name.append(subLine(entry.mac));
-      if (entry.description) name.title = entry.description;
-
-      row.append(
-        name,
-        addressCell(address),
-        createElement('td', null, t(entry.enabled ? 'table.up' : 'table.down')),
-      );
-      body.append(row);
-    }
-  }
-
-  table.append(head, body);
-  return scrollable(table);
+    return addresses.map(({ address, mask }, index) => [
+      { text: label, mono: true, wrap: true, title: entry.description, sub: index === 0 && entry.mac !== label ? entry.mac : '' },
+      { text: address, mono: true, sub: mask },
+      { text: t(entry.enabled ? 'table.up' : 'table.down') },
+    ]);
+  }));
 }
 
 // Las abreviaturas de `show vlan brief`: con los nombres enteros la tabla no entra en el panel.
@@ -493,7 +467,7 @@ function reviewList(findings, devicesById, picking, currentId) {
     t(`review.${finding.kind}`).split(/\{(\w+)\}/).forEach((piece, index) => {
       item.append(index % 2 === 0 ? piece : values[piece]());
     });
-    item.append(createElement('span', 'review__fix', t(`review.fix.${finding.kind}`)));
+    item.append(createElement('span', 'visually-hidden', ' '), createElement('span', 'review__fix', t(`review.fix.${finding.kind}`)));
     if (picking?.onShow) {
       const show = createElement('button', 'button button--quiet button--small review__show', t('panel.reviewShow'));
       show.type = 'button';

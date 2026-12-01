@@ -285,6 +285,23 @@ export async function labelFontsReady() {
   }
 }
 
+// Cada texto se mide una vez: la búsqueda del ancho reparte la red decenas de veces. Uno por
+// vista o por exporte: guardado en el módulo se quedaría con medidas de antes de las fuentes.
+export function labelMeasurer() {
+  const context = document.createElement('canvas').getContext('2d');
+  const measured = (font) => {
+    const widths = new Map();
+    return (text) => {
+      if (!widths.has(text)) {
+        context.font = font;
+        widths.set(text, context.measureText(text).width);
+      }
+      return widths.get(text);
+    };
+  };
+  return { context, nameWidth: measured(LABEL_FONT), addressWidth: measured(ADDRESS_FONT) };
+}
+
 // Nombre y dirección se mueven juntos. Si su lugar está ocupado, el bloque baja un renglón.
 const BLOCK_STEP = 36;
 const BLOCK_SLOTS = [0, BLOCK_STEP, BLOCK_STEP * 2];
@@ -317,8 +334,7 @@ export function spreadScaleFor(devices, halfWidthOf, { verticalGap = 76, cap = 3
   return Math.min(cap, required);
 }
 
-// La caché vive en cada medidor: uno creado antes de que carguen las fuentes mide con la
-// alternativa, y esas medidas no se pueden mezclar con las buenas.
+// Se guarda en el medidor, igual que los anchos, por la misma razón.
 function labelBox(device, measure) {
   let boxes = measure.boxes;
   if (!boxes) {

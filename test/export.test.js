@@ -148,7 +148,7 @@ test('el inventario tiene un renglón por dirección, en el orden de la lista', 
 
   assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf], 'sin BOM, Excel rompe los acentos');
   assert.equal(devices, 3);
-  assert.equal(lines[0], '"Device","Type","Model","Interface","MAC","Address","Mask","Gateway","State","Location"');
+  assert.equal(lines[0], '"Device","Type","Model","Interface","MAC","Address","Mask","Gateway","Status","Location"');
   // La interfaz dice el nombre o la clase de puerto; la MAC tiene su columna y no va en su lugar.
   assert.deepEqual(lines.slice(1).map((line) => line.split('","').slice(0, 6).join('|').replace(/^"/, '')), [
     'R1|Router|M|Gig0/0||10.0.0.1',

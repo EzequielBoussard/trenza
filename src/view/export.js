@@ -14,6 +14,7 @@ import {
   frameForNetwork,
   halfLabelWidth,
   labelFontsReady,
+  labelMeasurer,
   measureBounds,
   partitionDevices,
   planLabels,
@@ -152,28 +153,6 @@ export function inventoryCsv(model, { showInfrastructure }) {
     return (ports.length > 0 ? ports : [['', '', '', '', '', '']]).map((port) => [...own, ...port, where]);
   });
   return { blob: csvBlob([headers, ...rows]), devices: devices.length };
-}
-
-// Una caché por exportación: en el módulo guardaría medidas hechas antes de que carguen
-// las fuentes.
-function labelMeasurer() {
-  const context = document.createElement('canvas').getContext('2d');
-  const widths = new Map();
-  const width = (font, text) => {
-    const key = `${font}\n${text}`;
-    if (!widths.has(key)) {
-      context.font = font;
-      widths.set(key, context.measureText(text).width);
-    }
-    return widths.get(key);
-  };
-
-  return {
-    context,
-    fixed: new Map(),
-    nameWidth: (text) => width(LABEL_FONT, text),
-    addressWidth: (text) => width(ADDRESS_FONT, text),
-  };
 }
 
 // Con la guía, primero los tipos de equipo que hay, con su símbolo: quien no es de redes los
@@ -376,6 +355,7 @@ function measureDiagram(model, { showInfrastructure, guide, bounded }, chrome, m
   // Lo que no depende del marco se calcula una vez: spreadScaleFor es O(n²) y esto se
   // llama una vez por ancho candidato.
   const key = `${showInfrastructure}-${bounded}`;
+  measure.fixed ??= new Map();
   if (!measure.fixed.has(key)) {
     const visible = selectVisible(model, showInfrastructure);
     if (visible.devices.length === 0) throw new Error(t('error.noDevices'));

@@ -279,11 +279,6 @@ html[data-translating] [data-i18n-html] { visibility: hidden; }
   transition: filter 200ms ease;
 }
 
-.masthead__home:focus-visible {
-  outline: 2px solid var(--orange);
-  outline-offset: 2px;
-}
-
 /* Con el puntero encima, logo y nombre se encienden. */
 @media (hover: hover) {
   .masthead__home:hover { filter: drop-shadow(0 0 6px var(--text-glow)); }
@@ -1553,11 +1548,6 @@ body[data-dragging] .dropveil { display: grid; }
 .node__flag circle { fill: var(--orange); stroke: var(--ground); stroke-width: 2; }
 .node__flag path { fill: none; stroke: var(--on-accent); stroke-width: 2.2; stroke-linecap: round; }
 
-.node.is-selected .node__halo {
-  stroke: var(--orange);
-  stroke-width: 2;
-}
-
 @media (hover: hover) {
   .node:hover .node__disc { stroke-width: 2.5; }
 }
@@ -1793,12 +1783,6 @@ button.key__row:hover { background: var(--raised); }
     linear-gradient(to left, var(--surface) 40%, transparent) right / 1.5rem 100% no-repeat local,
     linear-gradient(to right, var(--edge-shade), transparent) left / 0.75rem 100% no-repeat scroll,
     linear-gradient(to left, var(--edge-shade), transparent) right / 0.75rem 100% no-repeat scroll;
-}
-
-.table-scroller:focus-visible,
-.code-block:focus-visible {
-  outline: 2px solid var(--orange);
-  outline-offset: 2px;
 }
 
 /* Con anywhere la tabla achica la columna hasta cortar cualquier palabra. */
@@ -2200,11 +2184,9 @@ button.pick-list__pick:hover { background: var(--raised); }
   /* La página se desplaza con un dedo aunque esté sobre el diagrama; el diagrama, con 2. */
   .topology-viewport { touch-action: pan-y; }
 
-  /* Con el teléfono acostado, 60vh deja el diagrama en 190 px. */
-  .stage { height: clamp(16rem, 60vh, 30rem); }
-
-  /* La leyenda va arriba: el diagrama no deja desplazar la página y abajo quedaría fuera. */
-  .stage { grid-template-rows: auto minmax(0, 1fr); }
+  /* Con el teléfono acostado, 60vh deja el diagrama en 190 px. La leyenda va arriba: el diagrama
+     no deja desplazar la página y abajo quedaría fuera. */
+  .stage { height: clamp(16rem, 60vh, 30rem); grid-template-rows: auto minmax(0, 1fr); }
   .stage > * { grid-row: 2; }
 
   .stage > .legend {
@@ -2291,7 +2273,7 @@ button.pick-list__pick:hover { background: var(--raised); }
   .rail.is-searching .rail__expand { display: none; }
 }
 
-/* Acostado, el buscador y el botón comparten renglón: apilados dejaban el diagrama abajo del todo. */
+/* Acostado, el buscador y el botón comparten renglón: uno abajo del otro, el diagrama queda muy abajo. */
 @media (max-width: 1180px) and (pointer: coarse) and (max-height: 30rem) {
   .rail:has(.rail__expand) {
     display: grid;

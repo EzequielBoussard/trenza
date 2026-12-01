@@ -1,4 +1,5 @@
 import { t } from '../i18n.js';
+import { ipv6Text } from '../pkt/query.js';
 
 const ETHERTYPES = {
   0x0800: 'IPv4',
@@ -106,12 +107,7 @@ function formatIPv4(bytes, offset) {
 }
 
 function formatIPv6(bytes, offset) {
-  const groups = [];
-  for (let i = 0; i < 16; i += 2) {
-    groups.push(((bytes[offset + i] << 8) | bytes[offset + i + 1]).toString(16));
-  }
-  const compact = groups.join(':').replace(/\b(?:0(?::0)+)\b/, '::');
-  return compact.replace(/:{3,}/, '::');
+  return ipv6Text(Array.from({ length: 8 }, (_, index) => uint16(bytes, offset + index * 2)));
 }
 
 function serviceName(port) {
