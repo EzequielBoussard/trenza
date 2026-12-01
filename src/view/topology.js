@@ -130,6 +130,90 @@ function element(name, attributes = {}) {
   return node;
 }
 
+// Cada cable es un par de hilos, con su aviso: equipos, puertos, tipo y largo.
+function linkElement(link, from, to, names, meters) {
+  const thread = threadFor(link);
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy) || 1;
+  // El desplazamiento perpendicular convierte cada enlace en un par de hilos.
+  const offsetX = (-dy / length) * 1.6;
+  const offsetY = (dx / length) * 1.6;
+
+  const group = element('g', {
+    class: `link link--${thread}${link.functional ? '' : ' link--down'}`,
+    'data-from': link.from,
+    'data-to': link.to,
+  });
+  group.append(
+    // Invisible y ancho: un hilo de 1,4 unidades es imposible de apuntar para ver su aviso.
+    element('line', { class: 'link__hit', x1: from.x, y1: from.y, x2: to.x, y2: to.y }),
+    element('line', {
+      class: 'link__strand link__strand--solid',
+      x1: from.x + offsetX, y1: from.y + offsetY, x2: to.x + offsetX, y2: to.y + offsetY,
+    }),
+    element('line', {
+      class: 'link__strand link__strand--pale',
+      x1: from.x - offsetX, y1: from.y - offsetY, x2: to.x - offsetX, y2: to.y - offsetY,
+    }),
+  );
+
+  const cable = LEGEND_ENTRIES.find((entry) => entry.thread === thread);
+  const details = [
+    `${names.get(link.from)} ${link.fromPort} ${t('panel.connectedTo')} ${names.get(link.to)} ${link.toPort}`,
+    t(cable.key),
+  ];
+  if (link.length > 0) details.push(`${meters.format(link.length)}\u00a0m`);
+  const tooltip = element('title');
+  tooltip.textContent = details.join(' · ');
+  group.append(tooltip);
+  return group;
+}
+
+function nodeElement(device, position, labelOffset) {
+  const address = device.interfaces.flatMap((entry) => entry.addresses)[0];
+  // Primero lo que se ve escrito, para que quien maneja por voz pueda nombrarlo.
+  const spoken = [device.name, address?.address, t(`category.${device.category}`)].filter(Boolean).join(', ');
+  const node = element('g', {
+    class: `node node--${device.category}`,
+    transform: `translate(${position.x} ${position.y})`,
+    'data-id': device.id,
+    // Tabindex móvil: una sola parada para todo el diagrama, las flechas mueven entre equipos.
+    tabindex: '-1',
+    role: 'button',
+    'aria-label': spoken,
+  });
+  // Con la red entera a la vista los nombres se leen chicos; al pasar el puntero, el aviso.
+  // Es el mismo texto del nombre accesible, así el lector no lo repite como descripción.
+  const tooltip = element('title');
+  tooltip.textContent = spoken;
+
+  node.append(
+    tooltip,
+    element('circle', { class: 'node__ring', r: 31 }),
+    element('circle', { class: 'node__halo', r: 26 }),
+    element('circle', { class: 'node__disc', r: 18 }),
+    element('path', {
+      class: 'node__glyph',
+      d: CATEGORY_GLYPHS[device.category] || CATEGORY_GLYPHS.other,
+      transform: 'translate(-12 -12)',
+    }),
+  );
+
+  const labels = element('g', { class: 'node__labels', transform: `translate(0 ${labelOffset})` });
+  const label = element('text', { class: 'node__label', y: LABEL_TYPE.nameBaseline, 'text-anchor': 'middle' });
+  label.textContent = device.name;
+  labels.append(label);
+  if (address) {
+    const addressLabel = element('text', { class: 'node__address', y: LABEL_TYPE.addressBaseline, 'text-anchor': 'middle' });
+    addressLabel.textContent = address.address;
+    // El SVG no pinta el espacio, pero sin él quien junta el texto visible lee "PC16192.168.1.16".
+    labels.append(' ', addressLabel);
+  }
+  node.append(labels);
+  return node;
+}
+
 // Una casa para volver a la vista de apertura, con la red entera.
 function homeIcon() {
   const icon = element('svg', { viewBox: '0 0 24 24', class: 'zoom__icon', 'aria-hidden': 'true', focusable: 'false' });
@@ -254,112 +338,35 @@ export class TopologyView {
     const names = new Map(visible.map((device) => [device.id, device.name]));
     const meters = new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 1 });
     for (const link of links) {
-      const from = positions.get(link.from);
-      const to = positions.get(link.to);
-      const thread = threadFor(link);
-      const dx = to.x - from.x;
-      const dy = to.y - from.y;
-      const length = Math.hypot(dx, dy) || 1;
-      // El desplazamiento perpendicular convierte cada enlace en un par de hilos.
-      const offsetX = (-dy / length) * 1.6;
-      const offsetY = (dx / length) * 1.6;
-
-      const group = element('g', {
-        class: `link link--${thread}${link.functional ? '' : ' link--down'}`,
-        'data-from': link.from,
-        'data-to': link.to,
-      });
-      group.append(
-        // Invisible y ancho: un hilo de 1,4 unidades es imposible de apuntar para ver su aviso.
-        element('line', { class: 'link__hit', x1: from.x, y1: from.y, x2: to.x, y2: to.y }),
-        element('line', {
-          class: 'link__strand link__strand--solid',
-          x1: from.x + offsetX, y1: from.y + offsetY, x2: to.x + offsetX, y2: to.y + offsetY,
-        }),
-        element('line', {
-          class: 'link__strand link__strand--pale',
-          x1: from.x - offsetX, y1: from.y - offsetY, x2: to.x - offsetX, y2: to.y - offsetY,
-        }),
-      );
-
-      const cable = LEGEND_ENTRIES.find((entry) => entry.thread === thread);
-      const details = [
-        `${names.get(link.from)} ${link.fromPort} ${t('panel.connectedTo')} ${names.get(link.to)} ${link.toPort}`,
-        t(cable.key),
-      ];
-      if (link.length > 0) details.push(`${meters.format(link.length)} m`);
-      const tooltip = element('title');
-      tooltip.textContent = details.join(' · ');
-      group.append(tooltip);
-      linkLayer.append(group);
+      linkLayer.append(linkElement(link, positions.get(link.from), positions.get(link.to), names, meters));
     }
 
     const nodes = new Map();
-    devices.forEach((device) => {
-      const position = positions.get(device.id);
-      const address = device.interfaces.flatMap((entry) => entry.addresses)[0];
-      // Primero lo que se ve escrito, para que quien maneja por voz pueda nombrarlo.
-      const spoken = [device.name, address?.address, t(`category.${device.category}`)].filter(Boolean).join(', ');
-      const node = element('g', {
-        class: `node node--${device.category}`,
-        transform: `translate(${position.x} ${position.y})`,
-        'data-id': device.id,
-        // Tabindex móvil: una sola parada para todo el diagrama, las flechas mueven entre equipos.
-        tabindex: '-1',
-        role: 'button',
-        'aria-label': spoken,
-      });
-      // Con la red entera a la vista los nombres se leen chicos; al pasar el puntero, el aviso.
-      // Es el mismo texto del nombre accesible, así el lector no lo repite como descripción.
-      const tooltip = element('title');
-      tooltip.textContent = spoken;
-
-      node.append(
-        tooltip,
-        element('circle', { class: 'node__ring', r: 31 }),
-        element('circle', { class: 'node__halo', r: 26 }),
-        element('circle', { class: 'node__disc', r: 18 }),
-        element('path', {
-          class: 'node__glyph',
-          d: CATEGORY_GLYPHS[device.category] || CATEGORY_GLYPHS.other,
-          transform: 'translate(-12 -12)',
-        }),
-      );
-
-      const labels = element('g', {
-        class: 'node__labels',
-        transform: `translate(0 ${plan.get(device.id).offset})`,
-      });
-      const label = element('text', { class: 'node__label', y: LABEL_TYPE.nameBaseline, 'text-anchor': 'middle' });
-      label.textContent = device.name;
-      labels.append(label);
-
-      if (address) {
-        const addressLabel = element('text', { class: 'node__address', y: LABEL_TYPE.addressBaseline, 'text-anchor': 'middle' });
-        addressLabel.textContent = address.address;
-        // El SVG no pinta el espacio, pero sin él quien junta el texto visible lee "PC16192.168.1.16".
-        labels.append(' ', addressLabel);
-      }
-      node.append(labels);
-
-      const select = () => this.select(device.id);
-      node.addEventListener('click', select);
-      node.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          select();
-          return;
-        }
-        const step = ARROW_STEPS[event.key];
-        if (step === undefined) return;
-        event.preventDefault();
-        this.moveFocus(device.id, step);
-      });
-
+    for (const device of devices) {
+      const node = nodeElement(device, positions.get(device.id), plan.get(device.id).offset);
       nodes.set(device.id, node);
       nodeLayer.append(node);
-    });
+    }
     this.nodes = nodes;
+
+    // Una escucha por capa y no por equipo: con miles de equipos son miles de funciones menos.
+    nodeLayer.addEventListener('click', (event) => {
+      const node = event.target.closest('.node');
+      if (node) this.select(node.dataset.id);
+    });
+    nodeLayer.addEventListener('keydown', (event) => {
+      const id = event.target.closest('.node')?.dataset.id;
+      if (!id) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        this.select(id);
+        return;
+      }
+      const step = ARROW_STEPS[event.key];
+      if (step === undefined) return;
+      event.preventDefault();
+      this.moveFocus(id, step);
+    });
 
     // Las flechas siguen el orden de lectura: por filas, de izquierda a derecha.
     this.order = devices
@@ -958,10 +965,13 @@ export class TopologyView {
   paintPath() {
     if (!this.svg) return;
     const on = new Set(this.path ?? []);
+    // Cada tramo del camino, en los 2 sentidos: el cable puede estar guardado al revés.
     const pairs = new Set((this.path ?? []).slice(1).flatMap((id, index) => [`${this.path[index]}|${id}`, `${id}|${this.path[index]}`]));
     this.svg.classList.toggle('has-path', Boolean(this.path));
     for (const node of this.svg.querySelectorAll('.node')) node.classList.toggle('is-path', on.has(node.dataset.id));
-    for (const link of this.svg.querySelectorAll('.link')) link.classList.toggle('is-path', pairs.has(`${link.dataset.from}|${link.dataset.to}`));
+    for (const link of this.svg.querySelectorAll('.link')) {
+      link.classList.toggle('is-path', pairs.has(`${link.dataset.from}|${link.dataset.to}`));
+    }
   }
 
   // Si algo del camino quedó fuera de la vista, se aleja lo justo para verlo entero, centrado.
@@ -980,7 +990,10 @@ export class TopologyView {
     const xs = points.map((point) => point.x);
     const ys = points.map((point) => point.y);
     const box = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-    const fits = Math.min((width - margin * 2) / Math.max(1, box.right - box.left), (height - margin * 2) / Math.max(1, box.bottom - box.top));
+    const fits = Math.min(
+      (width - margin * 2) / Math.max(1, box.right - box.left),
+      (height - margin * 2) / Math.max(1, box.bottom - box.top),
+    );
     const next = Math.max(MIN_SCALE, Math.min(scale, fits));
     this.target = {
       x: width / 2 - ((box.left + box.right) / 2) * next,

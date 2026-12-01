@@ -172,7 +172,11 @@ function compareLinks(before, after, afterId) {
     });
     while (left.length > 0 && now.length > 0) linksMoved.push({ before: left.shift().link, after: now.shift().link });
     linksAdded.push(...now.map((entry) => entry.link));
-    linksRemoved.push(...left.map(({ link }) => ({ ...link, fromName: oldById.get(link.from)?.name ?? '', toName: oldById.get(link.to)?.name ?? '' })));
+    linksRemoved.push(...left.map(({ link }) => ({
+      ...link,
+      fromName: oldById.get(link.from)?.name ?? '',
+      toName: oldById.get(link.to)?.name ?? '',
+    })));
   }
   return { linksAdded, linksRemoved, linksMoved };
 }

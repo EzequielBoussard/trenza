@@ -468,7 +468,8 @@ export function offeredSizes(model, { showInfrastructure, guide, format }) {
   const measure = labelMeasurer();
   let widths;
   try {
-    widths = designWidths(settledShape((width) => measureDiagram(model, { showInfrastructure, guide, bounded: true }, chromeFor(width), measure)));
+    const measured = (width) => measureDiagram(model, { showInfrastructure, guide, bounded: true }, chromeFor(width), measure);
+    widths = designWidths(settledShape(measured));
   } catch {
     return [];
   }
@@ -514,7 +515,9 @@ function canvasSizeFor(format, size) {
   };
 }
 
-async function renderNetworkToCanvas(model, { showInfrastructure, guide, format, size, transparent, title, palette, language, budget, bounded = true }) {
+async function renderNetworkToCanvas(model, {
+  showInfrastructure, guide, format, size, transparent, title, palette, language, budget, bounded = true,
+}) {
   await labelFontsReady();
 
   // Dentro de withLanguage también el plan: el ancho de la leyenda depende del idioma.
@@ -737,7 +740,9 @@ async function createNetworkExport(model, { format, name, size: choice, transpar
   const fileName = `${name}.${descriptor.extension}`;
 
   if (descriptor.vector) {
-    const { blob, plan, width, height } = await buildSvg(model, { showInfrastructure, guide, transparent, title: name, palette, language });
+    const { blob, plan, width, height } = await buildSvg(model, {
+      showInfrastructure, guide, transparent, title: name, palette, language,
+    });
     return { blob, fileName, crowded: plan.crowded, width, height };
   }
 

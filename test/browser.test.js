@@ -140,6 +140,18 @@ test('la red de ejemplo abre en /demo sin errores ni bloqueos de la política', 
   assert.equal(cabled.length, 22);
   assert.deepEqual(cabled.slice(0, 3), ['FastEthernet0/1', 'FastEthernet0/2', 'FastEthernet0/3']);
 
+  // El diagrama es una sola parada: las flechas van de equipo en equipo y Enter elige.
+  const keys = await tab.evaluate(`(() => {
+    const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const first = document.querySelector('svg.topology .node[tabindex="0"]');
+    first.focus();
+    press('ArrowRight');
+    const next = document.activeElement;
+    press('Enter');
+    return [next !== first && next.matches('.node'), document.querySelector('.panel-head__title').textContent === next.getAttribute('aria-label').split(',')[0]];
+  })()`);
+  assert.deepEqual(keys, [true, true]);
+
   // Un aviso marcado no pasa al archivo siguiente: ahí Escape no tiene nada que decir.
   await tab.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), document.querySelector('.review__show').click()");
   await tab.chooseFile('[data-file-input]', saveFile('red.pkt', buildLegacyFile(LAB)));

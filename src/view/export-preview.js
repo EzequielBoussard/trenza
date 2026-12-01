@@ -32,9 +32,8 @@ export function createExportPreview({ frame, note, lens, lensCanvas }) {
         ? `${Math.round(result.width)} × ${Math.round(result.height)}`
         : `${result.width} × ${result.height} px`;
       const paper = request.format === 'pdf' && SIZE_LABELS[request.size];
-      const touching = result.crowded > 0
-        ? t(VECTOR_FORMATS.includes(request.format) ? 'export.previewCrowded' : 'export.previewCrowdedRaster', { crowded: countOf('labels', result.crowded) })
-        : '';
+      const crowded = VECTOR_FORMATS.includes(request.format) ? 'export.previewCrowded' : 'export.previewCrowdedRaster';
+      const touching = result.crowded > 0 ? t(crowded, { crowded: countOf('labels', result.crowded) }) : '';
 
       note.textContent = [paper, measure, touching].filter(Boolean).join(' · ');
     } catch (error) {
