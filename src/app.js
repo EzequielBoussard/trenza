@@ -8,7 +8,7 @@ import { decodeCapture } from './pcap/decode.js';
 import { dissectPacket } from './pcap/dissect.js';
 import { TopologyView } from './view/topology.js';
 import { CATEGORY_ORDER, cablePath, labelFontsReady, selectVisible } from './view/graph.js';
-import { categoryIcon, markScrollable, renderDeviceInspector, renderNetworkSummary } from './view/inspector.js';
+import { categoryIcon, createElement, markScrollable, renderDeviceInspector, renderNetworkSummary } from './view/inspector.js';
 import { PacketTableView, conversationKey, fitHexDumps, renderPacketInspector, renderCaptureSummary } from './view/packets.js';
 import { readSourceFromLocation } from './share.js';
 import { wireExportDialog } from './view/export-dialog.js';
@@ -115,13 +115,6 @@ function labelExport(key) {
   elements.export.textContent = t(key);
 }
 
-function createElement(tag, className, textContent) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (textContent !== undefined) node.textContent = textContent;
-  return node;
-}
-
 function looksLikeCapture(name, bytes) {
   if (/\.(pcap|pcapng|cap)$/i.test(name)) return true;
   if (bytes.length < 4) return false;
@@ -149,7 +142,7 @@ function renderDeviceList(term = '') {
   checkbox.addEventListener('change', () => {
     state.showInfrastructure = checkbox.checked;
     const selected = state.devicesById.get(state.selectedDeviceId);
-    if (!state.showInfrastructure && selected?.category === 'infrastructure') clearSelection();
+    if (selected && !canPick(selected)) clearSelection();
     state.topology.render(state.model, { showInfrastructure: state.showInfrastructure });
     if (state.comparison) compareWith(state.comparison.before, state.comparison, true);
     state.review = reviewNetwork(selectVisible(state.model, state.showInfrastructure).devices);
@@ -220,7 +213,7 @@ function renderDeviceList(term = '') {
         createElement('span', 'visually-hidden', ', '),
         createElement('span', 'device-chip__meta', t(`category.${device.category}`)),
       );
-      button.addEventListener('click', () => selectDevice(device.id));
+      button.addEventListener('click', () => chooseDevice(device.id));
       item.append(button);
       list.append(item);
     }
@@ -302,7 +295,7 @@ function selectDevice(id) {
   state.topology.focus(id);
   renderDeviceInspector(elements.panel, device, state.devicesById, {
     onPick: pickPeer,
-    canPick: (peer) => peer.category !== 'infrastructure' || state.showInfrastructure,
+    canPick,
     change: changeOf(id),
     review: state.review.filter((finding) => finding.devices.includes(id)),
     path: {
@@ -317,6 +310,12 @@ function selectDevice(id) {
   linkDevice(device.name);
   elements.peek.textContent = t('panel.peek', { name: device.name });
   elements.peek.hidden = false;
+}
+
+// Elegido desde la lista o el diagrama. TalkBack no avisa cuando cambia aria-current: se dice.
+function chooseDevice(id) {
+  selectDevice(id);
+  state.announcer.say(t('rail.selected', { name: state.devicesById.get(id).name }));
 }
 
 // Apiladas, el panel queda debajo del diagrama, fuera de la pantalla: el botón lleva a su título.
@@ -404,24 +403,29 @@ function selectFromHash() {
     return;
   }
   const device = state.model.devices.find((entry) => entry.name === name);
-  if (!device || (device.category === 'infrastructure' && !state.showInfrastructure)) return;
-  selectDevice(device.id);
+  if (device && canPick(device)) selectDevice(device.id);
 }
 
-// Desde la guía del resumen: escribe el tipo en el buscador, que es lo que filtra lista y
-// diagrama. El mismo tipo otra vez lo borra.
-function filterCategory(category) {
+// La infraestructura se elige sólo si está a la vista.
+const canPick = (device) => device.category !== 'infrastructure' || state.showInfrastructure;
+
+const searchTerm = () => elements.rail.querySelector('.rail__search')?.value ?? '';
+
+// Como si se escribiera en el buscador de la columna, que es lo que filtra lista y diagrama.
+function searchFor(term) {
   const search = elements.rail.querySelector('.rail__search');
   if (!search) return;
-  search.value = state.categoryFilter === category ? '' : t(`category.${category}`);
+  search.value = term;
   search.dispatchEvent(new Event('input'));
+}
+
+// Desde el resumen. El mismo tipo o la misma red otra vez lo borra.
+function filterCategory(category) {
+  searchFor(state.categoryFilter === category ? '' : t(`category.${category}`));
 }
 
 function filterSubnet(cidr) {
-  const search = elements.rail.querySelector('.rail__search');
-  if (!search) return;
-  search.value = search.value.trim().toLowerCase() === cidr ? '' : cidr;
-  search.dispatchEvent(new Event('input'));
+  searchFor(searchTerm().trim().toLowerCase() === cidr ? '' : cidr);
 }
 
 // Escribir a mano el nombre de un tipo o una red también la marca en el resumen.
@@ -445,14 +449,14 @@ function showNetworkSummary() {
     onFilter: filterCategory,
     filtering: state.categoryFilter,
     onSubnet: filterSubnet,
-    subnetFilter: elements.rail.querySelector('.rail__search')?.value.trim().toLowerCase(),
+    subnetFilter: searchTerm().trim().toLowerCase(),
     hidden: (category) => category === 'infrastructure' && !state.showInfrastructure,
     review: {
       findings: state.review,
       example: state.example,
       onShow: showFinding,
       onPick: pickPeer,
-      canPick: (peer) => peer.category !== 'infrastructure' || state.showInfrastructure,
+      canPick,
     },
     compare: {
       result: state.comparison?.result,
@@ -461,7 +465,7 @@ function showNetworkSummary() {
       onCompareInitial: () => compareWith(state.model.initial, { file: null }),
       onStop: stopComparing,
       onPick: pickPeer,
-      canPick: (peer) => peer.category !== 'infrastructure' || state.showInfrastructure,
+      canPick,
     },
   });
 }
@@ -533,7 +537,7 @@ function paintNetwork() {
   elements.stage.append(canvas);
 
   state.topology = new TopologyView(canvas, {
-    onSelect: selectDevice,
+    onSelect: chooseDevice,
     onClear: clearSelection,
     legendHost: elements.stage,
     panel: { open: panelOpen, toggle: () => setPanelOpen(!panelOpen()) },
@@ -546,9 +550,7 @@ function paintNetwork() {
 
 // En otro idioma el diagrama sale igual: la vista, la búsqueda y el filtro de cables siguen.
 function translateNetwork() {
-  const term = state.categoryFilter
-    ? t(`category.${state.categoryFilter}`)
-    : elements.rail.querySelector('.rail__search')?.value;
+  const term = state.categoryFilter ? t(`category.${state.categoryFilter}`) : searchTerm();
   state.topology.render(state.model, { showInfrastructure: state.showInfrastructure, keepView: true });
   renderDeviceList(term);
   if (state.selectedDeviceId) selectDevice(state.selectedDeviceId);
@@ -571,6 +573,7 @@ async function showNetwork(bytes) {
   state.vlanMembers = vlanMembers(model);
   state.review = reviewNetwork(selectVisible(model, state.showInfrastructure).devices);
   state.selectedDeviceId = null;
+  state.finding = null;
   state.categoryFilter = null;
   state.comparison = null;
   state.listOpen = false;
@@ -586,7 +589,7 @@ async function showNetwork(bytes) {
 
 // `keep`: al cambiar de idioma los resúmenes se traducen, pero el filtro y el orden siguen.
 function paintCapture(keep = false) {
-  const filter = keep ? elements.rail.querySelector('.rail__search')?.value ?? '' : '';
+  const filter = keep ? searchTerm() : '';
   const sort = keep ? state.packetTable.sort : null;
   state.packets = state.capture.packets.map(dissectPacket);
 
@@ -594,7 +597,14 @@ function paintCapture(keep = false) {
   const table = createElement('div', 'stage__table');
   elements.stage.append(table);
 
-  state.packetTable = new PacketTableView(table, { onSelect: showPacketSelection });
+  const announcer = filterAnnouncer();
+  state.packetTable = new PacketTableView(table, {
+    // TalkBack tampoco avisa cuando cambia aria-selected.
+    onSelect: (selection, last) => {
+      showPacketSelection(selection, last);
+      if (selection.length > 0) announcer.say(t('table.selected', { count: selection.length, index: selection[0].index }));
+    },
+  });
   state.packetTable.load(state.packets, { filter, sort });
   if (state.packetSelection.length > 0) state.packetTable.select(state.packetSelection);
 
@@ -610,7 +620,6 @@ function paintCapture(keep = false) {
   search.setAttribute('aria-label', t('rail.searchPackets'));
   search.setAttribute('aria-keyshortcuts', '/');
   search.value = filter;
-  const announcer = filterAnnouncer();
   search.addEventListener('input', () => {
     state.packetTable.setFilter(search.value);
     const { shown, total } = state.packetTable.count();
@@ -650,11 +659,9 @@ function fitPanel() {
 // Como si se hubiera escrito el par; la misma del resumen otra vez lo borra. El panel se rehace:
 // el foco vuelve al mismo botón y, desde un paquete, ese paquete sigue elegido.
 function showConversation(ends, packet) {
-  const search = elements.rail.querySelector('.rail__search');
   const pair = state.packetTable.conversation;
   const again = !packet && pair && conversationKey(pair) === conversationKey(ends);
-  search.value = again ? '' : ends.join(' ');
-  search.dispatchEvent(new Event('input'));
+  searchFor(again ? '' : ends.join(' '));
   if (packet) {
     state.packetTable.select([packet.index]);
     showPacketSelection([packet], packet);
@@ -710,7 +717,7 @@ async function open(name, bytes, { example = false } = {}) {
       await showNetwork(bytes);
     }
   } catch (error) {
-    // El nombre va en el aviso: la portada ya no lo muestra en la cabecera.
+    // El nombre va en el aviso: la portada no lo muestra en la cabecera.
     showFailure(`${name}: ${error.message}`);
   }
   readGrips();

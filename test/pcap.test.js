@@ -107,6 +107,20 @@ test('lee una captura pcap y disecta TCP sobre IPv4', () => {
   assert.match(packet.summary, /SYN/);
 });
 
+test('las direcciones IPv6 se escriben como pide el RFC 5952: el tramo de ceros más largo es "::"', () => {
+  const ipv6 = Buffer.alloc(40);
+  ipv6[0] = 0x60;
+  ipv6[6] = 59;
+  ipv6[7] = 64;
+  Buffer.from('20010db8000000000001000000000000', 'hex').copy(ipv6, 8);
+  Buffer.from('fe800000000000000000000000000001', 'hex').copy(ipv6, 24);
+  const capture = decodeCapture(buildCapture([Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x86dd), ipv6])]));
+
+  const packet = dissectPacket(capture.packets[0]);
+  assert.equal(packet.source, '2001:db8:0:0:1::');
+  assert.equal(packet.destination, 'fe80::1');
+});
+
 test('marca el tiempo relativo entre paquetes', () => {
   const frame = Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x0800), ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.alloc(8))]);
   const capture = decodeCapture(buildCapture([frame, frame]));

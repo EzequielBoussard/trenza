@@ -1,5 +1,6 @@
 import { linkTypeName, toHexDump } from '../pcap/dissect.js';
 import { parseConversation } from '../pkt/query.js';
+import { createElement } from './inspector.js';
 import { countOf, getLocale, t } from '../i18n.js';
 
 const PAGE_SIZE = 300;
@@ -46,13 +47,6 @@ function haystacksFor(packets) {
   }
 
   return haystacks;
-}
-
-function createElement(tag, className, textContent) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (textContent !== undefined) node.textContent = textContent;
-  return node;
 }
 
 function highlighted(text, needle) {
