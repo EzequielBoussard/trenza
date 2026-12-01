@@ -47,11 +47,16 @@ function withPortBreaks(text) {
     .flatMap((part, index) => (index === 0 ? [part] : [document.createElement('wbr'), part]));
 }
 
-// El renglón de abajo de una celda: sin la coma oculta el lector pega los 2 ("192.168.1.15255.255.255.0").
-// Va un espacio duro porque uno común se pierde al armar el texto de la celda.
+// Entre 2 textos que se ven separados: sin esto el lector los pega ("192.168.1.15255.255.255.0").
+// Va un espacio duro porque uno común se pierde al armar el texto que se lee.
+function spokenGap(text = ',\u00a0') {
+  return createElement('span', 'visually-hidden', text);
+}
+
+// El renglón de abajo de una celda.
 function subLine(text) {
   const fragment = document.createDocumentFragment();
-  fragment.append(createElement('span', 'visually-hidden', ',\u00a0'), createElement('span', 'table__sub', text));
+  fragment.append(spokenGap(), createElement('span', 'table__sub', text));
   return fragment;
 }
 
@@ -237,10 +242,9 @@ function pathSection(device, devicesById, picking) {
     for (const step of steps) {
       const item = createElement('li', 'path__step');
       const ports = [step.in && t('panel.pathIn', { port: step.in }), step.out && t('panel.pathOut', { port: step.out })];
-      // El espacio duro sobrevive al armado del nombre; uno común se pierde y queda "PC1sale".
       item.append(
         step.id === device.id ? createElement('span', 'connections__peer', device.name) : peerName(devicesById.get(step.id), picking),
-        createElement('span', 'visually-hidden', ',\u00a0'),
+        spokenGap(),
         createElement('span', 'path__ports', ports.filter(Boolean).join(' · ')),
       );
       list.append(item);
@@ -271,7 +275,7 @@ function connectionList(device, devicesById, picking) {
       createElement('span', 'connections__peer-port', connection.peerPort || ''),
     );
     if (connection.length > 0) {
-      item.append(createElement('span', 'connections__length', `${meters.format(connection.length)} m`));
+      item.append(createElement('span', 'connections__length', `${meters.format(connection.length)}\u00a0m`));
     }
     list.append(item);
   }
@@ -342,7 +346,9 @@ export function renderDeviceInspector(container, device, devicesById, picking) {
   }
   if (device.location.length > 0) identity.push([t('panel.location'), device.location.join(' › ')]);
 
-  if (picking?.review?.length > 0) container.append(section(t('panel.review'), reviewList(picking.review, devicesById, picking, device.id)));
+  if (picking?.review?.length > 0) {
+    container.append(section(t('panel.review'), reviewList(picking.review, devicesById, picking, device.id)));
+  }
   if (picking?.change) container.append(section(t('panel.changes'), changeSection(picking.change)));
   container.append(section(t('panel.identity'), definitionList(identity)));
 
@@ -413,7 +419,7 @@ function categoryKey(devices, { onFilter, filtering, hidden }) {
     row.append(
       categoryIcon(category),
       createElement('span', 'key__name', t(`category.${category}`)),
-      createElement('span', 'visually-hidden', ', '),
+      spokenGap(),
       createElement('span', 'key__count', String(counts.get(category))),
     );
     if (pickable) {
@@ -467,7 +473,7 @@ function reviewList(findings, devicesById, picking, currentId) {
     t(`review.${finding.kind}`).split(/\{(\w+)\}/).forEach((piece, index) => {
       item.append(index % 2 === 0 ? piece : values[piece]());
     });
-    item.append(createElement('span', 'visually-hidden', ' '), createElement('span', 'review__fix', t(`review.fix.${finding.kind}`)));
+    item.append(spokenGap('\u00a0'), createElement('span', 'review__fix', t(`review.fix.${finding.kind}`)));
     if (picking?.onShow) {
       const show = createElement('button', 'button button--quiet button--small review__show', t('panel.reviewShow'));
       show.type = 'button';
@@ -490,13 +496,8 @@ function subnetList(subnets, { onSubnet, subnetFilter }) {
     const row = createElement(onSubnet ? 'button' : 'span', 'pick-list__pick');
     row.append(createElement('span', 'pick-list__text', cidr));
     // La que el equipo se pone solo cuando el DHCP no le contesta: casi siempre es un error.
-    if (cidr === AUTOMATIC_IPV4) {
-      row.append(createElement('span', 'visually-hidden', ',\u00a0'), createElement('span', 'pick-list__note', t('panel.subnetAutomatic')));
-    }
-    row.append(
-      createElement('span', 'visually-hidden', ',\u00a0'),
-      createElement('span', 'pick-list__count', countOf('devices', count)),
-    );
+    if (cidr === AUTOMATIC_IPV4) row.append(spokenGap(), createElement('span', 'pick-list__note', t('panel.subnetAutomatic')));
+    row.append(spokenGap(), createElement('span', 'pick-list__count', countOf('devices', count)));
     if (onSubnet) {
       row.type = 'button';
       row.dataset.subnet = cidr;
@@ -514,6 +515,7 @@ function subnetList(subnets, { onSubnet, subnetFilter }) {
 // quitado van en ins y del, que sí anuncia.
 const MARKS = { added: '+ ', removed: '- ', context: '  ' };
 const DIFF_TAGS = { added: 'ins', removed: 'del', context: 'span' };
+const diffLine = (type, text) => createElement(DIFF_TAGS[type], `diff__${type}`, MARKS[type] + text);
 
 function changeSection(change) {
   const wrapper = createElement('div', 'change');
@@ -527,7 +529,7 @@ function changeSection(change) {
         ? `${t('panel.gateway')}: ${entry.gateway}`
         : [entry.port, entry.address, entry.mask].filter(Boolean).join(' ');
       const item = createElement('li');
-      item.append(createElement(DIFF_TAGS[entry.type], `diff__${entry.type}`, MARKS[entry.type] + text));
+      item.append(diffLine(entry.type, text));
       list.append(item);
     }
     wrapper.append(list);
@@ -535,7 +537,7 @@ function changeSection(change) {
 
   if (change.config.length > 0) {
     const code = createElement('pre', 'code-block diff');
-    code.append(...change.config.map((entry) => createElement(DIFF_TAGS[entry.type], `diff__${entry.type}`, `${MARKS[entry.type]}${entry.text}\n`)));
+    code.append(...change.config.map((entry) => diffLine(entry.type, `${entry.text}\n`)));
     wrapper.append(code);
   }
   return wrapper;

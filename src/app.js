@@ -188,16 +188,15 @@ function renderDeviceList(term = '') {
     const query = parseQuery(term);
     const filtering = query.kind !== 'text' || query.needle !== '';
     const digits = query.kind === 'text' ? macDigits(query.needle) : '';
-    const visible = state.showInfrastructure
-      ? state.model.devices
-      : state.model.devices.filter((device) => device.category !== 'infrastructure');
+    const visible = selectVisible(state.model, state.showInfrastructure).devices;
     const matches = visible.filter((device) => {
       const addresses = device.interfaces.flatMap((entry) => entry.addresses).map((entry) => entry.address);
       if (query.kind === 'subnet') return addresses.some((address) => inSubnet(address, query));
       if (query.kind === 'vlan') return Boolean(state.vlanMembers.get(query.id)?.has(device.id));
       if (!filtering) return true;
       if (digits && device.macs.some((mac) => mac.includes(digits))) return true;
-      return `${device.name} ${t(`category.${device.category}`)} ${device.type} ${addresses.join(' ')}`.toLowerCase().includes(query.needle);
+      const text = `${device.name} ${t(`category.${device.category}`)} ${device.type} ${addresses.join(' ')}`;
+      return text.toLowerCase().includes(query.needle);
     });
     state.topology.markMatches(filtering ? new Set(matches.map((device) => device.id)) : null);
 
@@ -213,7 +212,6 @@ function renderDeviceList(term = '') {
         createElement('span', 'visually-hidden', ', '),
         createElement('span', 'device-chip__meta', t(`category.${device.category}`)),
       );
-      button.addEventListener('click', () => chooseDevice(device.id));
       item.append(button);
       list.append(item);
     }
@@ -224,6 +222,12 @@ function renderDeviceList(term = '') {
     markChips(state.selectedDeviceId);
     return { shown: matches.length, total: visible.length };
   };
+
+  // La lista se rehace en cada tecla del buscador: una escucha para todos los equipos.
+  list.addEventListener('click', (event) => {
+    const chip = event.target.closest('.device-chip');
+    if (chip) chooseDevice(chip.dataset.id);
+  });
 
   // Una sola parada del tabulador, como el diagrama: 70 equipos no se recorren de a uno.
   list.addEventListener('keydown', (event) => {
@@ -572,10 +576,6 @@ async function showNetwork(bytes) {
   state.devicesById = new Map(model.devices.map((device) => [device.id, device]));
   state.vlanMembers = vlanMembers(model);
   state.review = reviewNetwork(selectVisible(model, state.showInfrastructure).devices);
-  state.selectedDeviceId = null;
-  state.finding = null;
-  state.categoryFilter = null;
-  state.comparison = null;
   state.listOpen = false;
 
   paintNetwork();
@@ -696,12 +696,7 @@ async function open(name, bytes, { example = false } = {}) {
   const trigger = document.activeElement;
   state.file = { name, bytes };
   state.example = example;
-  state.kind = null;
-  state.model = null;
-  state.comparison = null;
-  state.capture = null;
-  delete document.body.dataset.view;
-  elements.peek.hidden = true;
+  forgetFile();
   elements.fileName.textContent = name;
   refreshTitle();
   document.documentElement.dataset.loaded = 'true';
@@ -876,9 +871,8 @@ const REVEAL_MS = 700;
 // iPhone): medido con innerHeight, el círculo no llegaba a las esquinas de abajo.
 function revealArea() {
   const probe = document.createElement('div');
-  for (const [name, value] of [['position', 'fixed'], ['top', '0'], ['left', '0'], ['width', '100lvw'], ['height', '100lvh'], ['visibility', 'hidden']]) {
-    probe.style.setProperty(name, value);
-  }
+  const box = { position: 'fixed', top: '0', left: '0', width: '100lvw', height: '100lvh', visibility: 'hidden' };
+  for (const [name, value] of Object.entries(box)) probe.style.setProperty(name, value);
   document.body.append(probe);
   const { width, height } = probe.getBoundingClientRect();
   probe.remove();
@@ -1000,18 +994,24 @@ function wireLanguage() {
   }));
 }
 
+// Lo del archivo anterior que no tiene que pasar al siguiente.
+function forgetFile() {
+  state.kind = null;
+  state.model = null;
+  state.capture = null;
+  state.comparison = null;
+  state.selectedDeviceId = null;
+  state.finding = null;
+  state.categoryFilter = null;
+  delete document.body.dataset.view;
+  elements.peek.hidden = true;
+}
+
 function closeFile() {
   const trigger = document.activeElement;
   state.file = null;
-  state.kind = null;
-  state.model = null;
-  state.comparison = null;
-  state.capture = null;
-  state.selectedDeviceId = null;
-  state.categoryFilter = null;
-  elements.peek.hidden = true;
+  forgetFile();
   delete document.documentElement.dataset.loaded;
-  delete document.body.dataset.view;
   elements.fileName.textContent = '';
   clearStage();
   elements.rail.replaceChildren();
