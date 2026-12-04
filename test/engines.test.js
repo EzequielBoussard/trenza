@@ -137,8 +137,8 @@ test('la vista previa del exporte dibuja el diagrama', { skip, timeout: 60000 },
   assert.match(await browser.evaluate("document.querySelector('[data-preview-note]').textContent"), /\d+ × \d+ px/);
 
   // Un lienzo en blanco tiene un solo color: el dibujo tiene que traer varios. Se cuentan en una copia
-  // chica, y también en un lienzo de control de la misma medida, pintado con 2 colores.
-  const [drawn, control] = await browser.evaluate(`(() => {
+  // chica, y también en lienzos de control: sólo rectángulos, con texto, a la vista y uno recién dibujado.
+  const facts = await browser.evaluate(`(async () => {
     const colorsOf = (canvas) => {
       const copy = document.createElement('canvas');
       copy.width = 360;
@@ -150,20 +150,60 @@ test('la vista previa del exporte dibuja el diagrama', { skip, timeout: 60000 },
       for (let i = 0; i < data.length && seen.size < 50; i += 4 * 7) seen.add(data.slice(i, i + 4).join());
       return seen.size;
     };
+    const direct = (canvas) => {
+      try {
+        return canvas.getContext('2d').getImageData(0, 0, 1, 1).data.join('.');
+      } catch (error) {
+        return error.name;
+      }
+    };
+    const twoTone = (width, height) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const paint = canvas.getContext('2d');
+      paint.fillStyle = '#c00';
+      paint.fillRect(0, 0, width, height);
+      paint.fillStyle = '#00c';
+      paint.fillRect(0, 0, width / 2, height);
+      return canvas;
+    };
     const preview = document.querySelector('[data-preview-frame] > canvas');
-    const control = document.createElement('canvas');
-    control.width = preview.width;
-    control.height = preview.height;
-    const paint = control.getContext('2d');
-    paint.fillStyle = '#c00';
-    paint.fillRect(0, 0, control.width, control.height);
-    paint.fillStyle = '#00c';
-    paint.fillRect(0, 0, control.width / 2, control.height);
-    return [colorsOf(preview), colorsOf(control)];
+    const { width, height } = preview;
+    const facts = { size: width + 'x' + height, preview: colorsOf(preview), direct: direct(preview) };
+    facts.lost = preview.getContext('2d').isContextLost?.() ?? null;
+    facts.control = colorsOf(twoTone(width, height));
+
+    const lettered = twoTone(width, height);
+    const write = lettered.getContext('2d');
+    write.fillStyle = '#fff';
+    write.font = '500 120px "IBM Plex Sans Condensed"';
+    write.fillText('Router Principal', 40, 300);
+    facts.lettered = colorsOf(lettered);
+
+    const shown = twoTone(width, height);
+    shown.style.width = '300px';
+    document.body.append(shown);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    facts.shown = colorsOf(shown);
+    shown.remove();
+
+    const [{ decodePacketTracerFile }, { buildNetworkModel }, { renderNetworkPreview }] = await Promise.all([
+      import('/src/pkt/decode.js'), import('/src/pkt/model.js'), import('/src/view/export.js'),
+    ]);
+    const bytes = new Uint8Array(await (await fetch('/showcase/red-supermercado.pkt')).arrayBuffer());
+    const model = buildNetworkModel(new TextDecoder().decode((await decodePacketTracerFile(bytes)).xml));
+    const request = { format: 'png', name: 'red', size: 'fullhd', transparent: false, guide: true, showInfrastructure: false, language: 'en', theme: 'dark' };
+    const fresh = (await renderNetworkPreview(model, request, 1800)).canvas;
+    facts.fresh = colorsOf(fresh);
+    facts.freshDirect = direct(fresh);
+    facts.later = colorsOf(preview);
+    return facts;
   })()`);
   // Si ni el control devuelve lo pintado, el navegador no deja mirar píxeles y alcanza con la nota.
-  if (control < 2) t.diagnostic(`${engine} no deja leer lo pintado en un lienzo: la vista previa se comprueba sin píxeles`);
-  else assert.ok(drawn >= 10, `la vista previa tiene ${drawn} colores`);
+  if (facts.control < 2) t.diagnostic(`${engine} no deja leer lo pintado en un lienzo: la vista previa se comprueba sin píxeles`);
+  else assert.ok(facts.preview >= 10, `la vista previa tiene ${facts.preview} colores: ${JSON.stringify(facts)}`);
   await browser.evaluate("document.querySelector('[data-export-cancel]').click(), true");
   assert.deepEqual(await problems(), []);
 });
