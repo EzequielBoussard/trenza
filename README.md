@@ -66,7 +66,7 @@ Son módulos ES servidos tal cual, sin dependencias ni paso de compilación.
 npm test
 ```
 
-Las pruebas usan `node:test`. Las que necesitan una página abren Chrome o Edge sin ventana y lo manejan por el protocolo de DevTools; si no hay ninguno instalado se saltan (en CI fallan), y `CHROME_PATH` indica otro. GitHub Actions las corre en cada push. Para mirar un cambio alcanza con servir la carpeta con cualquier servidor estático: abriendo `index.html` desde el disco los módulos no cargan.
+Las pruebas usan `node:test`. Las que necesitan una página abren Chrome o Edge sin ventana y lo manejan por el protocolo de DevTools; si no hay ninguno instalado se saltan (en CI fallan), y `CHROME_PATH` indica otro. Las de `test/engines.test.js` repiten lo principal en Firefox o Safari por WebDriver: `WEBDRIVER=firefox` usa geckodriver y `WEBDRIVER=safari`, safaridriver. GitHub Actions corre todo en cada push, en Chrome, Firefox y Safari. Para mirar un cambio alcanza con servir la carpeta con cualquier servidor estático: abriendo `index.html` desde el disco los módulos no cargan.
 
 ```
 src/

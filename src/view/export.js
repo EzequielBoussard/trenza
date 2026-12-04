@@ -6,20 +6,23 @@ import {
   CATEGORY_GLYPHS,
   CATEGORY_ORDER,
   CATEGORY_THREADS,
-  LABEL_FONT,
   LABEL_REACH_BELOW,
   LABEL_TYPE,
   LAYOUT_STRETCH,
   LEGEND_ENTRIES,
   frameForNetwork,
   halfLabelWidth,
+  hubsStandOut,
   labelFontsReady,
+  labelLinesOf,
   labelMeasurer,
+  labelOverhang,
   measureBounds,
   partitionDevices,
   planLabels,
   projectIntoRect,
   readPalette,
+  roomForLabels,
   selectVisible,
   spreadScaleFor,
   threadFor,
@@ -213,7 +216,7 @@ function drawLinks(context, links, positions, palette) {
   }
 }
 
-function drawNodes(context, devices, positions, palette, labels) {
+function drawNodes(context, devices, positions, palette, labels, hubs) {
   for (const device of devices) {
     const { x, y } = positions.get(device.id);
     const shown = labels.get(device.id);
@@ -251,14 +254,15 @@ function drawNodes(context, devices, positions, palette, labels) {
     context.lineWidth = LABEL_HALO;
     context.lineJoin = 'round';
 
+    const lines = labelLinesOf(device, hubs);
     context.fillStyle = palette.text;
-    context.font = LABEL_FONT;
-    haloText(context, device.name, x, y + LABEL_TYPE.nameBaseline + shown.offset);
+    context.font = lines.font;
+    haloText(context, device.name, x, y + lines.nameBaseline + shown.offset);
 
     if (address) {
       context.fillStyle = palette['text-muted'];
       context.font = ADDRESS_FONT;
-      haloText(context, address.address, x, y + LABEL_TYPE.addressBaseline + shown.offset);
+      haloText(context, address.address, x, y + lines.addressBaseline + shown.offset);
     }
     context.endGroup?.();
   }
@@ -363,36 +367,39 @@ function measureDiagram(model, { showInfrastructure, guide, bounded }, chrome, m
     const { placed, stray } = partitionDevices(visible.devices, visible.links);
     const halfWidth = (device) => halfLabelWidth(device, measure);
     const { spanX, spanY } = measureBounds(placed);
-    const required = Math.max(spreadScaleFor(placed, halfWidth), MIN_CONTENT_WIDTH / spanX);
+    const required = Math.max(spreadScaleFor(placed, halfWidth, { hubs: measure.hubs }), MIN_CONTENT_WIDTH / spanX);
+    const spread = bounded ? Math.min(required, MAX_CONTENT_WIDTH / spanX, MAX_CONTENT_HEIGHT / spanY) : required;
 
     measure.fixed.set(key, {
       placed,
       stray,
       links: visible.links,
       labelReach: Math.ceil(Math.max(...visible.devices.map(halfWidth))),
-      spread: bounded ? Math.min(required, MAX_CONTENT_WIDTH / spanX, MAX_CONTENT_HEIGHT / spanY) : required,
+      overhang: labelOverhang(placed, halfWidth, spread),
+      spread,
     });
   }
 
-  const { placed, stray, links, labelReach, spread } = measure.fixed.get(key);
+  const { placed, stray, links, labelReach, overhang, spread } = measure.fixed.get(key);
 
-  const side = chrome.margin + labelReach;
+  const left = chrome.margin + overhang.left;
+  const right = chrome.margin + overhang.right;
   const top = chrome.margin + chrome.header + NODE_EXTENT.top;
-  const provisional = frameForNetwork(placed, { left: side, right: side, top, bottom: top }, spread);
+  const provisional = frameForNetwork(placed, { left, right, top, bottom: top }, spread);
   const across = provisional.width - chrome.margin * 2;
 
   const legendWidth = across - watermarkWidth(context2d, chrome) - 24 * chrome.zoom;
   const legend = planLegend(context2d, { devices: [...placed, ...stray], links, guide }, legendWidth, chrome);
   const tray = trayPlan(stray, across);
   const insets = {
-    left: side,
-    right: side,
+    left,
+    right,
     top,
     bottom: chrome.margin + NODE_EXTENT.bottom + legend.height + 16 * chrome.zoom + tray.height,
   };
 
   const natural = frameForNetwork(placed, insets, spread);
-  return { placed, stray, links, measure, chrome, insets, legend, tray, natural };
+  return { placed, stray, links, measure, chrome, insets, labelReach, legend, tray, natural };
 }
 
 // El marco se ancla a los bordes del espacio de diseño: anclado al dibujo, en un lienzo más
@@ -400,14 +407,19 @@ function measureDiagram(model, { showInfrastructure, guide, bounded }, chrome, m
 function layoutInto(shape, design, limit) {
   const { chrome } = shape;
   const trayTop = design.height - chrome.margin - shape.legend.height - 16 * chrome.zoom - shape.tray.height;
+  // Los costados de `insets` valen para la escala natural: con otra, se parte del margen parejo.
+  const side = chrome.margin + shape.labelReach;
   const content = {
-    x: shape.insets.left,
+    x: side,
     y: shape.insets.top,
-    width: Math.max(120, design.width - shape.insets.left - shape.insets.right),
+    width: Math.max(120, design.width - side * 2),
     height: Math.max(120, trayTop - NODE_EXTENT.bottom - shape.insets.top),
   };
 
-  const positions = projectIntoRect(shape.placed, content, { stretch: LAYOUT_STRETCH });
+  const halfOf = (device) => halfLabelWidth(device, shape.measure);
+  const even = projectIntoRect(shape.placed, content, { stretch: LAYOUT_STRETCH });
+  const sides = roomForLabels(shape.placed, even, content, halfOf, chrome.margin, design.width - chrome.margin);
+  const positions = projectIntoRect(shape.placed, sides, { stretch: LAYOUT_STRETCH });
   for (const [id, point] of trayPositions(shape.stray, shape.tray, {
     x: chrome.margin,
     y: trayTop,
@@ -442,7 +454,10 @@ function designWidths(shape) {
   return Array.from({ length: DESIGN_STEPS + 1 }, (_, step) => floor + DESIGN_STEP * step);
 }
 
-function planExport(model, { showInfrastructure, guide, pixels, bounded = true, measure = labelMeasurer() }) {
+const measurerFor = (model, showInfrastructure) =>
+  labelMeasurer({ hubs: hubsStandOut(selectVisible(model, showInfrastructure).devices) });
+
+function planExport(model, { showInfrastructure, guide, pixels, bounded = true, measure = measurerFor(model, showInfrastructure) }) {
   const shapeFor = (width) => measureDiagram(model, { showInfrastructure, guide, bounded }, chromeFor(width), measure);
   const shape = settledShape(shapeFor);
   const labelCount = shape.placed.length + shape.stray.length;
@@ -465,7 +480,7 @@ function planExport(model, { showInfrastructure, guide, pixels, bounded = true, 
 // Sólo las medidas en las que la dirección queda por encima del piso de legibilidad.
 export function offeredSizes(model, { showInfrastructure, guide, format }) {
   // Un medidor para todas las medidas: lo que no depende del marco se calcula una sola vez.
-  const measure = labelMeasurer();
+  const measure = measurerFor(model, showInfrastructure);
   let widths;
   try {
     const measured = (width) => measureDiagram(model, { showInfrastructure, guide, bounded: true }, chromeFor(width), measure);
@@ -573,7 +588,7 @@ function paintDiagram(context, plan, { palette, title }) {
     right: design.width - chrome.margin,
     top: plan.trayTop,
   });
-  drawNodes(context, plan.devices, plan.positions, palette, plan.labels);
+  drawNodes(context, plan.devices, plan.positions, palette, plan.labels, plan.measure.hubs);
   drawCaption(context, {
     title,
     subtitle: t('export.caption', {

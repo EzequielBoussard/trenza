@@ -61,6 +61,13 @@ const tableOf = (title) => `(() => {
   }));
 })()`;
 
+// Cuántos equipos del diagrama tapa lo que flota encima.
+const nodesUnder = (selector) => `(() => {
+  const box = document.querySelector('${selector}').getBoundingClientRect();
+  return [...document.querySelectorAll('svg.topology .node')].map((node) => node.getBoundingClientRect())
+    .filter((b) => b.left < box.right && b.right > box.left && b.top < box.bottom && b.bottom > box.top).length;
+})()`;
+
 const BANNER = `banner motd ${String.fromCharCode(3)}Solo personal autorizado. Toda conexión queda registrada y se revisa cada semana.${String.fromCharCode(3)}`;
 
 const LAB = networkXml([
@@ -198,9 +205,10 @@ test('plegar el panel de detalles agranda el diagrama, y "Show details" lo vuelv
     return [getComputedStyle(document.querySelector('.panel')).display, button.getAttribute('aria-expanded'), document.activeElement === button, localStorage.getItem('trenza.wide')];
   })()`), ['none', 'false', true, '1'], 'el reparto nuevo rehace el botón: el foco tiene que seguir en él');
 
-  // Con el panel plegado, elegir un equipo ofrece sus detalles al pie del diagrama.
+  // Con el panel plegado, elegir un equipo ofrece sus detalles en la franja de los controles.
   await tab.evaluate("[...document.querySelectorAll('.rail button')].find((b) => b.textContent.startsWith('Router Principal')).click()");
   await tab.waitFor("getComputedStyle(document.querySelector('[data-peek]')).display === 'block'");
+  assert.equal(await tab.evaluate(nodesUnder('[data-peek]')), 0, '"Ver detalles" tapa equipos');
   await tab.evaluate("document.querySelector('[data-peek]').click()");
   assert.deepEqual(await tab.evaluate(`(() => [
     getComputedStyle(document.querySelector('.panel')).display,
@@ -210,6 +218,45 @@ test('plegar el panel de detalles agranda el diagrama, y "Show details" lo vuelv
   ])()`), ['block', 'true', 'Router Principal', null]);
   assert.deepEqual(tab.problems, []);
   await tab.close();
+});
+
+test('al abrir ningún equipo queda bajo los controles, y apilado el diagrama mide lo que ocupa la red', { skip, timeout: 60000 }, async () => {
+  for (const [width, height, touch] of [[1366, 768, false], [390, 844, true], [844, 390, true]]) {
+    const tab = await browser.tab({ width, height });
+    if (touch) {
+      await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+      await tab.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    }
+    await tab.open(`${site.url}/demo`);
+    await tab.waitFor("document.querySelectorAll('svg.topology .node').length === 71");
+    const { under, filled, gap, drawn, measured } = await tab.evaluate(`(async () => {
+      const stage = document.querySelector('.stage').getBoundingClientRect();
+      const boxes = [...document.querySelectorAll('svg.topology .node')].map((node) => node.getBoundingClientRect());
+      // Lo que mide el nombre grande dibujado contra lo que contó el reparto.
+      const { labelMeasurer } = await import('/src/view/graph.js');
+      const hub = document.querySelector('.node--hub .node__label');
+      return {
+        under: ${nodesUnder('.zoom')},
+        filled: (Math.max(...boxes.map((b) => b.bottom)) - Math.min(...boxes.map((b) => b.top))) / stage.height,
+        gap: Math.round(document.querySelector('.legend-slot').getBoundingClientRect().top - stage.bottom),
+        drawn: hub.getComputedTextLength(),
+        measured: labelMeasurer({ hubs: true }).hubWidth(hub.textContent),
+      };
+    })()`);
+    assert.equal(under, 0, `${width}x${height}: ${under} equipos bajo los controles`);
+    assert.equal(gap, 0, `${width}x${height}: la leyenda no va pegada debajo del diagrama`);
+    assert.ok(Math.abs(drawn - measured) < 1, `el nombre grande mide ${drawn} y el reparto contó ${measured}`);
+    if (touch) {
+      assert.ok(filled > 0.65, `${width}x${height}: la red ocupa el ${Math.round(filled * 100)} % del alto`);
+      // Con un equipo elegido, "Ver detalles" aparece sólo si el panel no asoma debajo, y sin tapar equipos.
+      await tab.evaluate("location.hash = '#Switch%202%20Camaras%20IP'");
+      await tab.waitFor(`document.querySelector('.panel-head__title')?.textContent === 'Switch 2 Camaras IP'
+        && getComputedStyle(document.querySelector('[data-peek]')).display === '${height > width ? 'none' : 'block'}'`);
+      if (width > height) assert.equal(await tab.evaluate(nodesUnder('[data-peek]')), 0, `${width}x${height}: "Ver detalles" tapa equipos`);
+    }
+    assert.deepEqual(tab.problems, []);
+    await tab.close();
+  }
 });
 
 test('la tabla de paquetes entra en una notebook sin desplazarse de costado', { skip, timeout: 60000 }, async () => {

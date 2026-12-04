@@ -23,3 +23,30 @@ jobs:
       - run: >-
           node --test --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=./test/support/github.js --test-reporter-destination=stdout "test/*.test.js"
+
+  # Lo principal en Firefox y en Safari, por WebDriver: geckodriver viene en la imagen de Ubuntu y
+  # safaridriver en la de macOS.
+  motores:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: firefox
+            runner: ubuntu-latest
+          - browser: safari
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - if: matrix.browser == 'safari'
+        run: sudo safaridriver --enable
+      - run: >-
+          node --test --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=./test/support/github.js --test-reporter-destination=stdout test/engines.test.js
+        env:
+          WEBDRIVER: ${{ matrix.browser }}
