@@ -33,7 +33,9 @@ const watchProblems = `(() => {
   window.problems = [];
   addEventListener('error', (event) => problems.push(event.message));
   addEventListener('unhandledrejection', (event) => problems.push(String(event.reason)));
-  document.addEventListener('securitypolicyviolation', (event) => problems.push(event.violatedDirective + ' ' + event.blockedURI));
+  document.addEventListener('securitypolicyviolation', (event) => problems.push([
+    event.violatedDirective, event.blockedURI, event.sourceFile + ':' + event.lineNumber, event.target?.outerHTML?.slice(0, 80),
+  ].join(' ')));
   return true;
 })()`;
 const problems = () => browser.evaluate('window.problems');
