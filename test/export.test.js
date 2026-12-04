@@ -6,9 +6,12 @@ import {
   LAYOUT_STRETCH,
   cablePath,
   frameForNetwork,
+  hubsStandOut,
+  labelLinesOf,
   measureBounds,
   planLabels,
   projectIntoRect,
+  roomForLabels,
   threadFor,
   unstack,
 } from '../src/view/graph.js';
@@ -86,6 +89,33 @@ test('el estirado del reparto tiene tope', () => {
   const across = positions.get('b').x - positions.get('a').x;
   const down = positions.get('b').y - positions.get('a').y;
   assert.ok(across / down <= LAYOUT_STRETCH + 1e-6, `estiró ${across / down} veces`);
+});
+
+test('cada costado se corre hasta que la etiqueta de más afuera llega a su margen, también hacia adentro', () => {
+  const devices = [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 1000, y: 300 }];
+  const room = { x: 100, y: 0, width: 800, height: 400 };
+  const halfOf = (device) => (device.id === 'a' ? 20 : 150);
+  const reach = (to) => {
+    const even = projectIntoRect(devices, room, { stretch: 2.5 });
+    const positions = projectIntoRect(devices, roomForLabels(devices, even, room, halfOf, 40, to), { stretch: 2.5 });
+    return [positions.get('a').x - 20, positions.get('b').x + 150].map(Math.round);
+  };
+  assert.deepEqual(reach(960), [40, 960]);
+  // Los controles del visor tapan el costado derecho: ese borde se corre hacia adentro.
+  assert.deepEqual(reach(820), [40, 820]);
+});
+
+test('los equipos que arman la red llevan el nombre más grande sólo si son pocos', () => {
+  const endpoints = Array.from({ length: 9 }, (_, i) => ({ id: `pc${i}`, category: 'endpoint' }));
+  const switches = [{ id: 's1', category: 'switch' }, { id: 's2', category: 'switch' }];
+  assert.equal(hubsStandOut([...switches, ...endpoints]), true);
+  assert.equal(hubsStandOut([...switches, ...endpoints.slice(0, 3)]), false);
+
+  const hub = labelLinesOf(switches[0], true);
+  const plain = labelLinesOf(endpoints[0], true);
+  assert.notEqual(hub.font, plain.font);
+  assert.ok(hub.addressBaseline - hub.nameBaseline >= plain.addressBaseline - plain.nameBaseline, 'la dirección pisa el nombre grande');
+  assert.deepEqual(labelLinesOf(switches[0], false), plain);
 });
 
 test('el nombre y la dirección no se superponen entre renglones', () => {

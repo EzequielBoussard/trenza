@@ -23,6 +23,8 @@ const elements = {
   panelGrip: document.querySelector('[data-panel-grip]'),
   panel: document.querySelector('[data-panel]'),
   peek: document.querySelector('[data-peek]'),
+  peekText: document.querySelector('[data-peek-text]'),
+  legendSlot: document.querySelector('[data-legend-slot]'),
   status: document.querySelector('[data-status]'),
   fileName: document.querySelector('[data-file-name]'),
   fileInput: document.querySelector('[data-file-input]'),
@@ -111,8 +113,9 @@ function setStatus(key, values = null, tone = 'info') {
 
 // Por data-i18n, para que el cambio de idioma lo vuelva a traducir.
 function labelExport(key) {
-  elements.export.dataset.i18n = key;
-  elements.export.textContent = t(key);
+  const text = elements.export.querySelector('[data-i18n]');
+  text.dataset.i18n = key;
+  text.textContent = t(key);
 }
 
 function looksLikeCapture(name, bytes) {
@@ -170,9 +173,9 @@ function renderDeviceList(term = '') {
   const expander = createElement('button', 'button rail__expand');
   expander.type = 'button';
   expander.setAttribute('aria-controls', list.id);
+  expander.textContent = t('rail.list');
   const markExpander = () => {
     expander.setAttribute('aria-expanded', String(state.listOpen));
-    expander.textContent = t(state.listOpen ? 'rail.hideList' : 'rail.showList');
     elements.rail.classList.toggle('is-open', state.listOpen);
     elements.rail.classList.toggle('is-searching', search.value.trim() !== '');
   };
@@ -312,7 +315,8 @@ function selectDevice(id) {
   elements.panel.scrollTop = 0;
   markChips(id);
   linkDevice(device.name);
-  elements.peek.textContent = t('panel.peek', { name: device.name });
+  elements.peekText.textContent = t('panel.peek', { name: device.name });
+  elements.peek.title = elements.peekText.textContent;
   elements.peek.hidden = false;
 }
 
@@ -543,7 +547,7 @@ function paintNetwork() {
   state.topology = new TopologyView(canvas, {
     onSelect: chooseDevice,
     onClear: clearSelection,
-    legendHost: elements.stage,
+    legendHost: elements.legendSlot,
     panel: { open: panelOpen, toggle: () => setPanelOpen(!panelOpen()) },
   });
   state.topology.render(state.model, { showInfrastructure: state.showInfrastructure });
@@ -1027,6 +1031,12 @@ function closeFile() {
 function wireActions() {
   elements.reset.addEventListener('click', closeFile);
   elements.peek.addEventListener('click', goToPanel);
+  // Apiladas, "Ver detalles" sobra si el panel ya asoma en la pantalla. Va en state: sin
+  // referencia, el observador se puede recolectar.
+  state.panelWatcher = new IntersectionObserver(([entry]) => {
+    elements.peek.classList.toggle('is-redundant', entry.isIntersecting);
+  }, { rootMargin: '0px 0px -40px 0px' });
+  state.panelWatcher.observe(elements.panel);
 
   // El logo es un enlace a / para que funcione sin JavaScript y en otra pestaña.
   elements.home.addEventListener('click', (event) => {

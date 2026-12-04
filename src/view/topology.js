@@ -5,10 +5,14 @@ import {
   LABEL_TYPE,
   LEGEND_ENTRIES,
   halfLabelWidth,
+  hubsStandOut,
+  labelLinesOf,
   labelMeasurer,
+  measureBounds,
   partitionDevices,
   planLabels,
   projectIntoRect,
+  roomForLabels,
   selectVisible,
   threadFor,
   tidiestWidth,
@@ -170,12 +174,13 @@ function linkElement(link, from, to, names, meters) {
   return group;
 }
 
-function nodeElement(device, position, labelOffset) {
+function nodeElement(device, position, labelOffset, hubs) {
   const address = device.interfaces.flatMap((entry) => entry.addresses)[0];
   // Primero lo que se ve escrito, para que quien maneja por voz pueda nombrarlo.
   const spoken = [device.name, address?.address, t(`category.${device.category}`)].filter(Boolean).join(', ');
+  const lines = labelLinesOf(device, hubs);
   const node = element('g', {
-    class: `node node--${device.category}`,
+    class: `node node--${device.category}${lines.grow ? ' node--hub' : ''}`,
     transform: `translate(${position.x} ${position.y})`,
     'data-id': device.id,
     // Tabindex móvil: una sola parada para todo el diagrama, las flechas mueven entre equipos.
@@ -201,11 +206,11 @@ function nodeElement(device, position, labelOffset) {
   );
 
   const labels = element('g', { class: 'node__labels', transform: `translate(0 ${labelOffset})` });
-  const label = element('text', { class: 'node__label', y: LABEL_TYPE.nameBaseline, 'text-anchor': 'middle' });
+  const label = element('text', { class: 'node__label', y: lines.nameBaseline, 'text-anchor': 'middle' });
   label.textContent = device.name;
   labels.append(label);
   if (address) {
-    const addressLabel = element('text', { class: 'node__address', y: LABEL_TYPE.addressBaseline, 'text-anchor': 'middle' });
+    const addressLabel = element('text', { class: 'node__address', y: lines.addressBaseline, 'text-anchor': 'middle' });
     addressLabel.textContent = address.address;
     // El SVG no pinta el espacio, pero sin él quien junta el texto visible lee "PC16192.168.1.16".
     labels.append(' ', addressLabel);
@@ -276,6 +281,7 @@ export class TopologyView {
   // Sin desconectar el observador, una vista reemplazada vuelve a poner su leyenda.
   destroy() {
     this.shapeWatcher.disconnect();
+    this.container.parentElement?.style.removeProperty('--network-height');
     clearTimeout(this.still);
     clearTimeout(this.hintTimer);
     if (this.legend) this.legend.remove();
@@ -303,11 +309,28 @@ export class TopologyView {
     this.legend = this.buildLegend(links);
     if (this.legend) this.legendHost.append(this.legend);
 
+    const hubs = hubsStandOut(visible);
+    if (this.measure.hubs !== hubs) this.measure = labelMeasurer({ hubs });
+
     // Los equipos sueltos van a una bandeja al pie: uno solo lejos del resto achica toda la red.
     const { placed, stray } = partitionDevices(visible, links);
     const devices = [...placed, ...stray];
+    // Los controles van antes del reparto, que deja libre la franja que tapan: arriba si van en
+    // fila, a la derecha si van en columna (pantalla baja).
+    const controls = this.buildControls();
+    this.container.append(controls);
+    const zone = controls.getBoundingClientRect();
+    const frame = this.container.getBoundingClientRect();
+    const reserve = zone.height > zone.width
+      ? { top: 0, right: frame.right - zone.left }
+      : { top: zone.bottom - frame.top, right: 0 };
     this.aspect = this.panelAspect();
-    const { width, height, positions, plan, tray, trayTop, side } = this.layoutFor(placed, stray, this.aspect);
+    let layout = this.layoutFor(placed, stray, this.aspect, reserve);
+    if (this.fitStage(layout, placed)) {
+      this.aspect = this.panelAspect();
+      layout = this.layoutFor(placed, stray, this.aspect, reserve);
+    }
+    const { width, height, positions, plan, tray, trayTop, side } = layout;
 
     // `group`: el lector de pantalla puede entrar y recorrer los equipos.
     const svg = element('svg', {
@@ -343,7 +366,7 @@ export class TopologyView {
 
     const nodes = new Map();
     for (const device of devices) {
-      const node = nodeElement(device, positions.get(device.id), plan.get(device.id).offset);
+      const node = nodeElement(device, positions.get(device.id), plan.get(device.id).offset, hubs);
       nodes.set(device.id, node);
       nodeLayer.append(node);
     }
@@ -387,7 +410,8 @@ export class TopologyView {
     this.hint.className = 'stage__hint';
     this.hint.setAttribute('aria-hidden', 'true');
     this.hint.textContent = t('zoom.twoFingers');
-    this.container.append(viewport, this.buildControls(), this.hint);
+    controls.before(viewport);
+    this.container.append(this.hint);
     if (focused) this.container.querySelector(`[data-control="${focused}"]`)?.focus();
 
     this.svg = svg;
@@ -420,6 +444,18 @@ export class TopologyView {
     if (this.findings) this.markFindings(this.findings);
   }
 
+  // Apiladas, la hoja de estilo toma como tope del diagrama el alto que la red llena estirada al
+  // máximo: en un teléfono parado, sin tope, la mitad queda vacía. Devuelve si el panel cambió de forma.
+  fitStage({ width, height, room }, placed) {
+    const box = this.container.getBoundingClientRect();
+    const ratio = Math.min(box.width / width, box.height / height);
+    if (!(ratio > 0) || placed.length === 0) return false;
+    const { spanX, spanY } = measureBounds(placed);
+    const tallest = height - room.height + room.width * (spanY / spanX) * VIEW_STRETCH;
+    this.container.parentElement.style.setProperty('--network-height', `${Math.ceil(tallest * ratio)}px`);
+    return Math.abs(Math.log(this.panelAspect() / this.aspect)) > FIT_TOLERANCE;
+  }
+
   panelAspect() {
     const { width, height } = this.container.getBoundingClientRect();
     if (!width || !height) return FALLBACK_ASPECT;
@@ -427,33 +463,44 @@ export class TopologyView {
   }
 
   // Si alguna etiqueta se pisa, agranda el lienzo y vuelve a probar. No se esconde ninguna.
-  layoutFor(placed, stray, aspect) {
+  // `reserve`: píxeles que tapan los controles desde el borde de arriba y desde el de la derecha.
+  layoutFor(placed, stray, aspect, reserve = { top: 0, right: 0 }) {
     const devices = [...placed, ...stray];
+    const box = this.container.getBoundingClientRect();
 
+    const halfOf = (device) => halfLabelWidth(device, this.measure);
     let reach = 0;
-    for (const device of devices) reach = Math.max(reach, halfLabelWidth(device, this.measure));
+    for (const device of devices) reach = Math.max(reach, halfOf(device));
     const side = Math.ceil(reach) + VIEW_SIDE_MARGIN;
 
     const attempt = (width, limit) => {
       const height = Math.round(width / aspect);
+
+      // En la vista de apertura ningún equipo queda bajo los controles. La franja no pasa de un
+      // tercio del lienzo.
+      const ratio = Math.min(box.width / width, box.height / height);
+      const units = (pixels, most) => (ratio > 0 ? Math.min(pixels / ratio, most / 3) : 0);
+      const top = VIEW_INSETS.top + units(reserve.top, height);
+      const right = VIEW_SIDE_MARGIN + units(reserve.right, width);
+
+      // La franja de la derecha llega hasta el pie, donde va "Ver detalles" (app.js).
       const trayWidth = width - side * 2;
-      const tray = trayPlan(stray, trayWidth);
+      const shelf = trayWidth - (right - VIEW_SIDE_MARGIN);
+      const tray = trayPlan(stray, shelf);
       const trayTop = height - VIEW_INSETS.bottom - tray.height;
 
       // Sobre la bandeja va la etiqueta del equipo de más abajo, igual que en el exporte.
       const above = stray.length > 0 ? VIEW_INSETS.bottom : 0;
-      const positions = projectIntoRect(placed, {
-        x: side,
-        y: VIEW_INSETS.top,
-        width: trayWidth,
-        height: trayTop - VIEW_INSETS.top - above,
-      }, { stretch: VIEW_STRETCH });
-      for (const [id, point] of trayPositions(stray, tray, { x: side, y: trayTop, width: trayWidth })) {
+      const room = { x: side, y: top, width: trayWidth, height: trayTop - top - above };
+      const even = projectIntoRect(placed, room, { stretch: VIEW_STRETCH });
+      const sides = roomForLabels(placed, even, room, halfOf, VIEW_SIDE_MARGIN, width - right);
+      const positions = projectIntoRect(placed, sides, { stretch: VIEW_STRETCH });
+      for (const [id, point] of trayPositions(stray, tray, { x: side, y: trayTop, width: shelf })) {
         positions.set(id, point);
       }
 
       const plan = planLabels(devices, positions, this.measure, limit);
-      return plan && { width, height, positions, plan, tray, trayTop, side, untidiness: untidiness(plan) };
+      return plan && { width, height, positions, plan, tray, trayTop, side, room: sides, untidiness: untidiness(plan) };
     };
 
     return tidiestWidth(viewWidths(devices.length), attempt, devices.length);

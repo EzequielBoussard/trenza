@@ -145,6 +145,10 @@
   --panel-width: 23rem;
   --radius: 6px;
 
+  /* Apiladas en táctil: lo que ocupan arriba del diagrama la cabecera, la barra y el buscador, más
+     la leyenda de abajo. Medido por medida de pantalla, más abajo. */
+  --above-stage: 15rem;
+
   --font-display: 'IBM Plex Sans Condensed', 'Arial Narrow', system-ui, sans-serif;
   --font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Code', monospace;
@@ -500,6 +504,18 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
   background: transparent;
 }
 
+/* Sólo en la cabecera angosta, donde las acciones del archivo quedan en icono. */
+.button__icon {
+  display: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .button--wide {
   width: 100%;
   margin-top: 0.75rem;
@@ -771,8 +787,8 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
   flex: 1;
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--panel-width);
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: 'rail stage panel';
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: 'rail stage panel' 'rail legend panel';
   min-height: 0;
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
@@ -798,6 +814,7 @@ html:not([data-loaded]) .statusbar:not([data-tone='error']):not([data-tone='warn
 html:not([data-loaded]) .rail,
 html:not([data-loaded]) .grip,
 html:not([data-loaded]) .stage,
+html:not([data-loaded]) .legend-slot,
 html:not([data-loaded]) .panel { display: none; }
 
 html[data-loaded] .intro { display: none; }
@@ -823,6 +840,10 @@ html:not([data-loaded]) .workspace {
 .rail { grid-area: rail; border-right: 1px solid var(--line); }
 .stage { grid-area: stage; }
 .panel { grid-area: panel; border-left: 1px solid var(--line); }
+
+/* La leyenda va debajo del diagrama, fuera del recuadro que mide el visor: nada de lo que flota
+   sobre el diagrama la tapa. */
+.legend-slot { grid-area: legend; min-width: 0; }
 
 /* Bordes que se arrastran para cambiar el ancho de las columnas (el alto de la lista, apiladas).
    Van por fuera de la columna, sobre su borde, para no tapar la barra de desplazamiento. */
@@ -855,11 +876,10 @@ html:not([data-loaded]) .workspace {
   .grip:hover::after { background: var(--orange); }
 }
 
-/* La leyenda es la segunda fila de la escena, fuera del recuadro que mide el visor. */
 .stage {
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
   background: var(--ground);
@@ -879,17 +899,22 @@ html:not([data-loaded]) .workspace {
   background: radial-gradient(circle at 1px 1px, var(--line-soft) 1px, transparent 0) 0 0 / 28px 28px;
 }
 
+/* El reparto deja libre lo que tapan (topology.js): en fila, una franja arriba; con la pantalla
+   baja van en columna y la franja queda a la derecha, donde sobra ancho. */
 .zoom {
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;
   display: flex;
-  flex-direction: column;
   gap: 1px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--line);
+}
+
+@media (max-height: 30rem) {
+  .zoom { flex-direction: column; }
 }
 
 /* Con mouse aparecen al entrar al diagrama, o al llegarles con el teclado. En pantallas
@@ -916,7 +941,7 @@ html:not([data-loaded]) .workspace {
   cursor: pointer;
 }
 
-/* 40 px: son 3 apilados sobre un diagrama que en un teléfono mide unos 380 de alto. */
+/* 40 px: la franja que el diagrama deja libre para ellos crece con su alto. */
 @media (pointer: coarse) {
   .zoom__button {
     width: 2.5rem;
@@ -1468,6 +1493,9 @@ body[data-dragging] .dropveil { display: grid; }
   font-weight: 600;
 }
 
+/* Tiene que coincidir con HUB_NAME_SIZE de graph.js. */
+.node--hub .node__label { font-size: 34px; }
+
 .node__address {
   fill: var(--text-muted);
   font-family: var(--font-display);
@@ -1527,6 +1555,8 @@ body[data-dragging] .dropveil { display: grid; }
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
+
+.node--hub.is-selected .node__label { font-size: 35px; }
 
 .node.is-neighbour .node__halo {
   stroke: var(--neutral-pale);
@@ -2078,32 +2108,77 @@ button.pick-list__pick:hover { background: var(--raised); }
 .packet-row.is-selected { background: var(--raised); color: var(--text-strong); }
 .packet-row.is-selected td:first-child { box-shadow: inset 3px 0 var(--orange); }
 
-/* Con el panel fuera de la vista (apilado más abajo, o plegado), un botón al pie del diagrama lleva hasta él. */
+/* Con el panel fuera de la vista (apilado más abajo, o plegado), un botón lleva hasta él. Va en la
+   franja que el reparto deja libre para los controles: arriba, a su izquierda y de su alto. */
 .peek {
   display: none;
+  position: relative;
   grid-area: stage;
-  align-self: end;
-  justify-self: center;
+  align-self: start;
+  justify-self: start;
   z-index: 3;
-  max-width: calc(100% - 2rem);
-  margin-bottom: 0.75rem;
-  padding: 0.55rem 1rem;
+  max-width: calc(100% - 12.5rem);
+  height: calc(2rem + 2px);
+  margin: 0.75rem 0 0 max(0.75rem, env(safe-area-inset-left));
+  padding: 0 0.9rem;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 0.85rem;
   font-weight: 500;
+  line-height: 2rem;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+}
+
+.peek__icon { display: none; }
+
+@media (hover: hover) {
+  .peek:hover { background: var(--raised); }
+}
+
+@media (pointer: coarse) {
+  .peek {
+    height: calc(2.5rem + 2px);
+    line-height: 2.5rem;
+  }
+}
+
+/* Con la pantalla baja la franja libre es la columna de la derecha, que llega hasta el pie: ahí va
+   un botón del tamaño de los controles, con el nombre para el lector. */
+@media (max-height: 30rem) {
+  .peek {
+    align-self: end;
+    justify-self: end;
+    width: calc(2rem + 2px);
+    max-width: none;
+    margin: 0 max(0.75rem, env(safe-area-inset-right)) 0.5rem 0;
+    padding: 0;
+  }
+
+  .peek__icon { display: block; }
+
+  .peek__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-height: 30rem) and (pointer: coarse) {
+  .peek { width: calc(2.5rem + 2px); }
 }
 
 @media (max-width: 1180px) {
   .peek:not([hidden]) { display: block; }
+  /* Los detalles ya asoman debajo (app.js): el botón sobra. */
+  .peek.is-redundant { display: none; }
   .zoom__button--panel { display: none; }
 }
 
@@ -2111,16 +2186,15 @@ button.pick-list__pick:hover { background: var(--raised); }
 @media (min-width: 1180.02px) {
   html[data-wide] body[data-view='network'] .workspace {
     grid-template-columns: var(--rail-width) minmax(0, 1fr);
-    grid-template-areas: 'rail stage';
+    grid-template-areas: 'rail stage' 'rail legend';
   }
   html[data-wide] body[data-view='network'] :is(.panel, .grip--panel) { display: none; }
-  /* Por encima de la leyenda, que acá va al pie del diagrama. */
-  html[data-wide] body[data-view='network'] .peek:not([hidden]) { display: block; margin-bottom: 3.5rem; }
   html[data-wide] .zoom { opacity: 1; }
 }
 
-@media (max-width: 1180px) and (pointer: coarse) {
-  .peek:not([hidden]) { padding-block: 0.75rem; }
+/* Con la pantalla baja los controles ya traen el botón que despliega el panel. */
+@media (min-width: 1180.02px) and (min-height: 30.01rem) {
+  html[data-wide] body[data-view='network'] .peek:not([hidden]) { display: block; }
 }
 
 /* Con colores forzados el fondo que marca lo elegido se pierde: va un contorno del sistema. */
@@ -2162,8 +2236,8 @@ button.pick-list__pick:hover { background: var(--raised); }
      pone adentro, así su fondo llega al borde y el diagrama ocupa el ancho entero. */
   .workspace {
     grid-template-columns: 1fr;
-    grid-template-rows: auto auto auto auto;
-    grid-template-areas: 'rail' 'grip' 'stage' 'panel';
+    grid-template-rows: repeat(5, auto);
+    grid-template-areas: 'rail' 'grip' 'stage' 'legend' 'panel';
     padding-left: 0;
     padding-right: 0;
   }
@@ -2174,7 +2248,7 @@ button.pick-list__pick:hover { background: var(--raised); }
     padding-right: env(safe-area-inset-right);
   }
 
-  .stage > .legend {
+  .legend-slot > .legend {
     padding-left: max(0.9rem, env(safe-area-inset-left));
     padding-right: max(0.9rem, env(safe-area-inset-right));
   }
@@ -2184,16 +2258,8 @@ button.pick-list__pick:hover { background: var(--raised); }
   /* La página se desplaza con un dedo aunque esté sobre el diagrama; el diagrama, con 2. */
   .topology-viewport { touch-action: pan-y; }
 
-  /* Con el teléfono acostado, 60vh deja el diagrama en 190 px. La leyenda va arriba: el diagrama
-     no deja desplazar la página y abajo quedaría fuera. */
-  .stage { height: clamp(16rem, 60vh, 30rem); grid-template-rows: auto minmax(0, 1fr); }
-  .stage > * { grid-row: 2; }
-
-  .stage > .legend {
-    grid-row: 1;
-    border-top: 0;
-    border-bottom: 1px solid var(--line);
-  }
+  /* Con el teléfono acostado, 60vh deja el diagrama en 190 px. Si la red llena menos, mide eso. */
+  .stage { height: clamp(16rem, min(var(--network-height, 30rem), 60vh), 30rem); }
 
   /* En un teléfono parado, 28vh deja ver el diagrama desde la primera pantalla. */
   .rail {
@@ -2208,7 +2274,7 @@ button.pick-list__pick:hover { background: var(--raised); }
   /* En iPhone vh cuenta también la barra de direcciones; svh es lo que de verdad se ve. Va
      aparte: dentro de var(), una unidad que el navegador no conoce anula la regla entera. */
   @supports (height: 1svh) {
-    .stage { height: clamp(16rem, 60svh, 30rem); }
+    .stage { height: clamp(16rem, min(var(--network-height, 30rem), 60svh), 30rem); }
     .rail { max-height: var(--rail-height, clamp(12rem, 28svh, 22rem)); }
     .rail:empty { height: var(--rail-height, clamp(12rem, 28svh, 22rem)); }
   }
@@ -2244,6 +2310,9 @@ button.pick-list__pick:hover { background: var(--raised); }
     border: 0;
     border-bottom: 1px solid var(--line);
   }
+
+  /* Vacío mientras se abre el archivo: si se viera, el ajuste del alto del diagrama lo correría. */
+  .panel:empty { display: none; }
 }
 
 /* En una pantalla táctil la lista no se desplaza adentro de la página: va plegada detrás de un
@@ -2251,66 +2320,126 @@ button.pick-list__pick:hover { background: var(--raised); }
 .rail__expand { display: none; }
 
 @media (max-width: 1180px) and (pointer: coarse) {
+  /* Plegada es un renglón: buscador y botón. Título y casilla aparecen con la lista, debajo, así
+     el botón no se corre bajo el dedo. */
   .rail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     height: auto;
     max-height: none;
     overflow: visible;
+    border-bottom: 1px solid var(--line);
   }
 
-  /* Lo que mide plegada (título, buscador y botón): mientras abre, el diagrama no se corre. */
-  .rail:empty { height: 10.75rem; }
+  .rail > * { grid-column: 1 / -1; }
+  .rail > .rail__search { grid-row: 1; grid-column: 1; width: auto; margin: 0.75rem 0 0.75rem 1rem; }
+  .rail.is-searching > .rail__search { grid-column: 1 / -1; margin-right: 1rem; }
+  .rail > .rail__head { grid-row: 2; padding-top: 0; }
+
+  .rail:not(.is-open):not(.is-searching) > .rail__head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .rail:not(.is-open):not(.is-searching) .rail__head > .toggle { display: none; }
+
+  /* Lo que mide plegada: mientras abre, el diagrama no se corre. */
+  .rail:empty { height: calc(44px + 1.5rem + 1px); }
 
   .grip--rail { display: none; }
 
-  .rail__expand {
-    display: block;
-    width: calc(100% - 2rem);
+  .rail > .rail__expand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    grid-row: 1;
+    grid-column: 2;
     min-height: 44px;
-    margin: 0 1rem 0.75rem;
+    margin: 0.75rem 1rem 0.75rem 0.5rem;
+    padding-inline: 0.9rem;
   }
+
+  .rail__expand::after {
+    content: '';
+    width: 0.4rem;
+    height: 0.4rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateY(-20%) rotate(45deg);
+  }
+
+  .rail__expand[aria-expanded='true']::after { transform: translateY(20%) rotate(225deg); }
 
   .rail:not(.is-open):not(.is-searching) .device-list { display: none; }
-  .rail.is-searching .rail__expand { display: none; }
-}
+  .rail.is-searching > .rail__expand { display: none; }
 
-/* Acostado, el buscador y el botón comparten renglón: uno abajo del otro, el diagrama queda muy abajo. */
-@media (max-width: 1180px) and (pointer: coarse) and (max-height: 30rem) {
-  .rail:has(.rail__expand) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
+  /* Plegada la lista, arriba del diagrama quedan la cabecera y el buscador: diagrama y leyenda
+     ocupan el resto de la primera pantalla, o lo que la red llena (topology.js) si es menos. */
+  .stage { height: clamp(12rem, min(var(--network-height, 52rem), 100vh - var(--above-stage)), 52rem); }
+
+  @supports (height: 1svh) {
+    .stage { height: clamp(12rem, min(var(--network-height, 52rem), 100svh - var(--above-stage)), 52rem); }
   }
-  .rail > * { grid-column: 1 / -1; }
-  .rail:not(.is-searching) > .rail__search { grid-column: 1; width: auto; margin-right: 0; }
-  .rail > .rail__expand { grid-column: 2; width: auto; margin: 0 1rem 0.5rem 0.75rem; padding-inline: 1rem; }
-  .rail__head { padding-top: 0.5rem; }
-  .rail:empty { height: 7rem; }
 }
 
-/* Marca a la izquierda y preferencias a la derecha; el archivo abierto, abajo. */
+/* Hasta 60rem las acciones del archivo van en icono, con el nombre para el lector: con texto la
+   cabecera pedía 2 o 3 renglones y en un teléfono el diagrama arrancaba a media pantalla. */
 @media (max-width: 60rem) {
   .masthead {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'brand prefs'
-      'file actions';
-    gap: 0.6rem 1rem;
+    grid-template-areas: 'brand prefs';
+    gap: 0.6rem 0.75rem;
   }
 
-  html:not([data-loaded]) .masthead { grid-template-areas: 'brand prefs'; }
+  html[data-loaded] .masthead {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'brand file actions prefs';
+  }
+
+  html[data-loaded] .masthead__kind { display: none; }
+
+  .masthead__actions .button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+  }
+
+  .masthead__actions .button__icon { display: block; }
+
+  .masthead__actions .button__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
+/* En un teléfono el archivo y sus acciones van en un segundo renglón. */
 @media (max-width: 40rem) {
+  :root { --above-stage: 18rem; }
+
   .masthead {
-    grid-template-areas:
-      'brand prefs'
-      'file file'
-      'actions actions';
-    gap: 0.45rem 1rem;
+    gap: 0.45rem 0.75rem;
     padding-block: 0.6rem;
     padding-top: max(0.6rem, env(safe-area-inset-top));
     padding-left: max(1rem, env(safe-area-inset-left));
     padding-right: max(1rem, env(safe-area-inset-right));
+  }
+
+  html[data-loaded] .masthead {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'brand prefs' 'file actions';
   }
 
   .statusbar {
@@ -2319,11 +2448,6 @@ button.pick-list__pick:hover { background: var(--raised); }
   }
   .panel-head { padding: 0.9rem 1rem 0.6rem; }
   .panel-section { padding: 0.75rem 1rem; }
-
-  .masthead__actions {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
 }
 
 /* Por debajo de 400 px el formato no entra al lado de las preferencias. */
@@ -2331,17 +2455,15 @@ button.pick-list__pick:hover { background: var(--raised); }
   .masthead__kind { display: none; }
 }
 
-/* Con la pantalla baja, un teléfono acostado, la cabecera va en un renglón: en 2 se comía un
-   tercio del alto. */
+/* Con la pantalla baja, un teléfono acostado, la cabecera va más apretada y el diagrama entra
+   entero en la primera pantalla, con la leyenda justo debajo. */
 @media (min-width: 40.01rem) and (max-width: 60rem) and (max-height: 30rem) {
+  :root { --above-stage: 10rem; }
+
   html[data-loaded] .masthead {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: 'brand file actions prefs';
-    gap: 0.75rem;
     padding-block: 0.45rem;
     padding-top: max(0.45rem, env(safe-area-inset-top));
   }
-  html[data-loaded] .masthead__kind { display: none; }
 }
 
 @media (max-width: 62rem) {
@@ -2357,7 +2479,8 @@ button.pick-list__pick:hover { background: var(--raised); }
     min-height: 44px;
   }
 
-  .icon-button {
+  .icon-button,
+  .masthead__actions .button {
     min-width: 44px;
   }
 

@@ -276,6 +276,31 @@ const CONDENSED = "'IBM Plex Sans Condensed', 'Arial Narrow', system-ui, sans-se
 export const LABEL_FONT = `600 ${LABEL_TYPE.nameSize}px ${CONDENSED}`;
 export const ADDRESS_FONT = `500 ${LABEL_TYPE.addressSize}px ${CONDENSED}`;
 
+// Los equipos que arman la red llevan el nombre más grande, como las ciudades de un mapa: con la
+// red entera a la vista se lee la estructura sin acercarse. La dirección baja lo que crece el nombre.
+const HUB_CATEGORIES = new Set(['cloud', 'router', 'security', 'switch', 'wireless', 'server']);
+const HUB_NAME_SIZE = 34;
+const HUB_GROWTH = HUB_NAME_SIZE - LABEL_TYPE.nameSize;
+const HUB_FONT = `600 ${HUB_NAME_SIZE}px ${CONDENSED}`;
+
+// Se destacan si son pocos: con casi todos centrales, agrandarlos a todos sólo agranda el dibujo.
+const HUB_SHARE = 0.25;
+
+export function hubsStandOut(devices) {
+  const hubs = devices.filter((device) => HUB_CATEGORIES.has(device.category)).length;
+  return hubs <= devices.length * HUB_SHARE;
+}
+
+export function labelLinesOf(device, hubs) {
+  const grow = hubs && HUB_CATEGORIES.has(device.category) ? HUB_GROWTH : 0;
+  return {
+    grow,
+    font: grow ? HUB_FONT : LABEL_FONT,
+    nameBaseline: LABEL_TYPE.nameBaseline + Math.round(grow * 0.75),
+    addressBaseline: LABEL_TYPE.addressBaseline + grow,
+  };
+}
+
 // document.fonts.ready no carga una familia que nadie pidió todavía, así que se piden por
 // nombre. Sin esto un exporte hecho antes del primer dibujado mide con la alternativa.
 export async function labelFontsReady() {
@@ -287,9 +312,9 @@ export async function labelFontsReady() {
   }
 }
 
-// Cada texto se mide una vez: la búsqueda del ancho reparte la red decenas de veces. Uno por
-// vista o por exporte: guardado en el módulo se quedaría con medidas de antes de las fuentes.
-export function labelMeasurer() {
+// Cada texto se mide una vez: la búsqueda del ancho reparte la red decenas de veces. Uno por vista
+// o por exporte, con su `hubs`: en el módulo se quedaría con medidas de antes de las fuentes.
+export function labelMeasurer({ hubs = false } = {}) {
   const context = document.createElement('canvas').getContext('2d');
   const measured = (font) => {
     const widths = new Map();
@@ -301,22 +326,25 @@ export function labelMeasurer() {
       return widths.get(text);
     };
   };
-  return { context, nameWidth: measured(LABEL_FONT), addressWidth: measured(ADDRESS_FONT) };
+  return {
+    context, hubs, nameWidth: measured(LABEL_FONT), hubWidth: measured(HUB_FONT), addressWidth: measured(ADDRESS_FONT),
+  };
 }
 
 // Nombre y dirección se mueven juntos. Si su lugar está ocupado, el bloque baja un renglón.
 const BLOCK_STEP = 36;
 const BLOCK_SLOTS = [0, BLOCK_STEP, BLOCK_STEP * 2];
 
-export const LABEL_REACH_BELOW = LABEL_GEOMETRY.addressBottom + BLOCK_SLOTS[BLOCK_SLOTS.length - 1];
+export const LABEL_REACH_BELOW = LABEL_GEOMETRY.addressBottom + HUB_GROWTH + BLOCK_SLOTS[BLOCK_SLOTS.length - 1];
 
 // Escala mínima para que ningún par se pise. Alcanza con separarlos en un eje, así que de
 // cada par se toma el más barato y del conjunto, el peor caso.
-export function spreadScaleFor(devices, halfWidthOf, { verticalGap = 76, cap = 3.5 } = {}) {
+export function spreadScaleFor(devices, halfWidthOf, { verticalGap = 76, cap = 3.5, hubs = false } = {}) {
   let required = 0;
 
-  // Por altura: un par con más separación vertical que verticalGap / required ya no puede
+  // Por altura: un par con más separación vertical que la mayor posible / required ya no puede
   // subir el máximo, y a partir de ahí tampoco los que siguen.
+  const widest = verticalGap + HUB_GROWTH;
   const sorted = [...devices].sort((a, b) => a.y - b.y);
   for (let i = 0; i < sorted.length; i++) {
     for (let j = i + 1; j < sorted.length; j++) {
@@ -324,11 +352,11 @@ export function spreadScaleFor(devices, halfWidthOf, { verticalGap = 76, cap = 3
       const b = sorted[j];
       const dx = Math.abs(a.x - b.x);
       const dy = b.y - a.y;
-      if (required > 0 && dy >= verticalGap / required) break;
+      if (required > 0 && dy >= widest / required) break;
       if (dx === 0 && dy === 0) continue;
 
       const byX = dx > 0 ? (halfWidthOf(a) + halfWidthOf(b) + LABEL_GEOMETRY.gap * 2) / dx : Infinity;
-      const byY = dy > 0 ? verticalGap / dy : Infinity;
+      const byY = dy > 0 ? (verticalGap + labelLinesOf(a, hubs).grow) / dy : Infinity;
       required = Math.max(required, Math.min(byX, byY));
     }
   }
@@ -352,9 +380,11 @@ function labelBox(device, measure) {
     if (entry.addresses.length > 0) { address = entry.addresses[0].address; break; }
   }
 
+  const { grow } = labelLinesOf(device, measure.hubs);
+  const nameWidth = grow ? measure.hubWidth : measure.nameWidth;
   box = {
-    half: Math.max(measure.nameWidth(device.name), address ? measure.addressWidth(address) : 0) / 2,
-    bottom: address ? LABEL_GEOMETRY.addressBottom : LABEL_GEOMETRY.nameBottom,
+    half: Math.max(nameWidth(device.name), address ? measure.addressWidth(address) : 0) / 2,
+    bottom: (address ? LABEL_GEOMETRY.addressBottom : LABEL_GEOMETRY.nameBottom) + grow,
   };
   boxes.set(device, box);
   return box;
@@ -365,8 +395,7 @@ export function halfLabelWidth(device, measure) {
 }
 
 // Más allá de esta distancia vertical 2 equipos no pueden chocar.
-const NEIGHBOURHOOD = LABEL_GEOMETRY.addressBottom + BLOCK_SLOTS[BLOCK_SLOTS.length - 1]
-  + LABEL_GEOMETRY.discRadius;
+const NEIGHBOURHOOD = LABEL_REACH_BELOW + LABEL_GEOMETRY.discRadius;
 
 // Una etiqueta encimada pesa 1000 y una bajada de renglón, 1.
 export function untidiness(plan) {
@@ -485,6 +514,40 @@ export function planLabels(devices, positions, measure, limit = Infinity) {
   }
 
   return plan;
+}
+
+// Cada borde se corre hasta que la etiqueta de más afuera llegue a [from, to]: hacia afuera si la
+// etiqueta más ancha está en el medio, hacia adentro si algo tapa ese costado (los controles del visor).
+export function roomForLabels(placed, positions, rect, halfWidthOf, from, to) {
+  let first = Infinity;
+  let last = -Infinity;
+  for (const device of placed) {
+    const { x } = positions.get(device.id);
+    const half = halfWidthOf(device);
+    first = Math.min(first, x - half);
+    last = Math.max(last, x + half);
+  }
+  const left = first - from;
+  const right = to - last;
+  return { ...rect, x: rect.x - left, width: Math.max(0, rect.width + left + right) };
+}
+
+// Lo que sobresalen las etiquetas a cada costado del dibujo con la escala dada.
+export function labelOverhang(placed, halfWidthOf, scale) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (const device of placed) {
+    minX = Math.min(minX, device.x);
+    maxX = Math.max(maxX, device.x);
+  }
+  let left = 0;
+  let right = 0;
+  for (const device of placed) {
+    const half = halfWidthOf(device);
+    left = Math.max(left, half - (device.x - minX) * scale);
+    right = Math.max(right, half - (maxX - device.x) * scale);
+  }
+  return { left: Math.ceil(left), right: Math.ceil(right) };
 }
 
 export function frameForNetwork(devices, insets, scale) {
