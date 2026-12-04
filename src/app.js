@@ -174,6 +174,8 @@ function renderDeviceList(term = '') {
   expander.type = 'button';
   expander.setAttribute('aria-controls', list.id);
   expander.textContent = t('rail.list');
+  // Para el lector, "Lista" sola no dice de qué.
+  expander.setAttribute('aria-label', t('rail.listName'));
   const markExpander = () => {
     expander.setAttribute('aria-expanded', String(state.listOpen));
     elements.rail.classList.toggle('is-open', state.listOpen);
@@ -186,6 +188,9 @@ function renderDeviceList(term = '') {
   markExpander();
   elements.rail.append(expander, list);
 
+  // Cada ficha escucha su clic, todas con la misma función: con la escucha en la lista, el lector
+  // la anuncia como "clickable".
+  const choose = (event) => chooseDevice(event.currentTarget.dataset.id);
   const draw = (term) => {
     list.replaceChildren();
     const query = parseQuery(term);
@@ -208,6 +213,7 @@ function renderDeviceList(term = '') {
       const button = createElement('button', `device-chip device-chip--${device.category}`);
       button.type = 'button';
       button.dataset.id = device.id;
+      button.addEventListener('click', choose);
       // Sin la coma oculta el lector junta los 2 textos sin pausa ("PC16Terminal").
       button.append(
         categoryIcon(device.category),
@@ -225,12 +231,6 @@ function renderDeviceList(term = '') {
     markChips(state.selectedDeviceId);
     return { shown: matches.length, total: visible.length };
   };
-
-  // La lista se rehace en cada tecla del buscador: una escucha para todos los equipos.
-  list.addEventListener('click', (event) => {
-    const chip = event.target.closest('.device-chip');
-    if (chip) chooseDevice(chip.dataset.id);
-  });
 
   // Una sola parada del tabulador, como el diagrama: 70 equipos no se recorren de a uno.
   list.addEventListener('keydown', (event) => {

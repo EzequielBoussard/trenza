@@ -259,6 +259,29 @@ test('al abrir ningún equipo queda bajo los controles, y apilado el diagrama mi
   }
 });
 
+// Un contenedor que escucha clics pasa a ser "clickable" para el lector, y NVDA lo anuncia.
+test('la lista y el diagrama escuchan los clics en cada equipo, no en el contenedor', { skip, timeout: 60000 }, async () => {
+  const tab = await browser.tab({ width: 1366, height: 768 });
+  await tab.open(`${site.url}/demo`);
+  await tab.waitFor("document.querySelectorAll('svg.topology .node').length === 71");
+  const clicksOn = async (selector) => {
+    const { result } = await tab.send('Runtime.evaluate', { expression: `document.querySelector('${selector}')` });
+    const { listeners } = await tab.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+    return listeners.map((listener) => listener.type).filter((type) => /click|mouse|pointer/.test(type));
+  };
+  assert.deepEqual(await clicksOn('.device-list'), []);
+  assert.deepEqual(await clicksOn('.topology__nodes'), []);
+
+  // Un clic sobre el dibujo de un equipo, o sobre su ficha, lo sigue eligiendo.
+  await tab.evaluate("document.querySelector('svg.topology .node[data-id] .node__disc').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+  await tab.waitFor("document.querySelector('.panel-head__title')?.textContent === document.querySelector('svg.topology .node').getAttribute('aria-label').split(',')[0]");
+  await tab.evaluate("[...document.querySelectorAll('.device-chip')].find((b) => b.textContent.startsWith('PC16')).click()");
+  await tab.waitFor("document.querySelector('.panel-head__title')?.textContent === 'PC16'");
+  assert.equal(await tab.evaluate("document.querySelector('.rail__expand').getAttribute('aria-label')"), 'List of devices');
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
 test('la tabla de paquetes entra en una notebook sin desplazarse de costado', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab({ width: 1366, height: 700 });
   await tab.open(`${site.url}/`);

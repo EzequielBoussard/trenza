@@ -364,19 +364,18 @@ export class TopologyView {
       linkLayer.append(linkElement(link, positions.get(link.from), positions.get(link.to), names, meters));
     }
 
+    // Cada equipo escucha su clic, todos con la misma función: con la escucha en la capa, el lector
+    // anuncia el grupo como "clickable". Las teclas no lo cambian y van en la capa.
+    const choose = (event) => this.select(event.currentTarget.dataset.id);
     const nodes = new Map();
     for (const device of devices) {
       const node = nodeElement(device, positions.get(device.id), plan.get(device.id).offset, hubs);
+      node.addEventListener('click', choose);
       nodes.set(device.id, node);
       nodeLayer.append(node);
     }
     this.nodes = nodes;
 
-    // Una escucha por capa y no por equipo: con miles de equipos son miles de funciones menos.
-    nodeLayer.addEventListener('click', (event) => {
-      const node = event.target.closest('.node');
-      if (node) this.select(node.dataset.id);
-    });
     nodeLayer.addEventListener('keydown', (event) => {
       const id = event.target.closest('.node')?.dataset.id;
       if (!id) return;
