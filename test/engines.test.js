@@ -29,13 +29,17 @@ after(async () => {
 });
 
 // Lo que falle de acá en adelante queda anotado; lo de antes lo delata que la página no arme.
+// Safari anota la CSP al crear un <select>: ese estilo es del árbol interno del control, no de la página.
 const watchProblems = `(() => {
   window.problems = [];
   addEventListener('error', (event) => problems.push(event.message));
   addEventListener('unhandledrejection', (event) => problems.push(String(event.reason)));
-  document.addEventListener('securitypolicyviolation', (event) => problems.push([
-    event.violatedDirective, event.blockedURI, event.sourceFile + ':' + event.lineNumber, event.target?.outerHTML?.slice(0, 80),
-  ].join(' ')));
+  document.addEventListener('securitypolicyviolation', (event) => {
+    if (${engine === 'safari'} && event.violatedDirective === 'style-src-attr' && event.target?.localName === 'select') return;
+    problems.push([
+      event.violatedDirective, event.blockedURI, event.sourceFile + ':' + event.lineNumber, event.target?.outerHTML?.slice(0, 80),
+    ].join(' '));
+  });
   return true;
 })()`;
 const problems = () => browser.evaluate('window.problems');
