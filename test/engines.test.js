@@ -129,26 +129,41 @@ test('la captura de ejemplo se filtra y se elige un paquete', { skip, timeout: 6
   assert.deepEqual(await problems(), []);
 });
 
-test('la vista previa del exporte dibuja el diagrama', { skip, timeout: 60000 }, async () => {
+test('la vista previa del exporte dibuja el diagrama', { skip, timeout: 60000 }, async (t) => {
   await openDemo();
   await browser.evaluate("document.querySelector('[data-export]').click(), true");
   // El lienzo de la lupa también está en el recuadro, pero adentro de su marco.
   await browser.waitFor("document.querySelector('[data-preview-frame] > canvas')");
-  // Un lienzo en blanco tiene un solo color: el dibujo tiene que traer varios. Se lee una copia chica
-  // sin aceleración: el Safari de CI no deja leer el lienzo de la vista previa (InvalidStateError).
-  const colors = await browser.evaluate(`(() => {
-    const canvas = document.querySelector('[data-preview-frame] > canvas');
-    const copy = document.createElement('canvas');
-    copy.width = 360;
-    copy.height = Math.round(360 * canvas.height / canvas.width);
-    const context = copy.getContext('2d', { willReadFrequently: true });
-    context.drawImage(canvas, 0, 0, copy.width, copy.height);
-    const { data } = context.getImageData(0, 0, copy.width, copy.height);
-    const seen = new Set();
-    for (let i = 0; i < data.length && seen.size < 50; i += 4 * 7) seen.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2]);
-    return seen.size;
+  assert.match(await browser.evaluate("document.querySelector('[data-preview-note]').textContent"), /\d+ × \d+ px/);
+
+  // Un lienzo en blanco tiene un solo color: el dibujo tiene que traer varios. Se cuentan en una copia
+  // chica, y también en un lienzo de control de la misma medida, pintado con 2 colores.
+  const [drawn, control] = await browser.evaluate(`(() => {
+    const colorsOf = (canvas) => {
+      const copy = document.createElement('canvas');
+      copy.width = 360;
+      copy.height = Math.round(360 * canvas.height / canvas.width);
+      const context = copy.getContext('2d', { willReadFrequently: true });
+      context.drawImage(canvas, 0, 0, copy.width, copy.height);
+      const { data } = context.getImageData(0, 0, copy.width, copy.height);
+      const seen = new Set();
+      for (let i = 0; i < data.length && seen.size < 50; i += 4 * 7) seen.add(data.slice(i, i + 4).join());
+      return seen.size;
+    };
+    const preview = document.querySelector('[data-preview-frame] > canvas');
+    const control = document.createElement('canvas');
+    control.width = preview.width;
+    control.height = preview.height;
+    const paint = control.getContext('2d');
+    paint.fillStyle = '#c00';
+    paint.fillRect(0, 0, control.width, control.height);
+    paint.fillStyle = '#00c';
+    paint.fillRect(0, 0, control.width / 2, control.height);
+    return [colorsOf(preview), colorsOf(control)];
   })()`);
-  assert.ok(colors >= 10, `la vista previa tiene ${colors} colores`);
+  // Si ni el control devuelve lo pintado, el navegador no deja mirar píxeles y alcanza con la nota.
+  if (control < 2) t.diagnostic(`${engine} no deja leer lo pintado en un lienzo: la vista previa se comprueba sin píxeles`);
+  else assert.ok(drawn >= 10, `la vista previa tiene ${drawn} colores`);
   await browser.evaluate("document.querySelector('[data-export-cancel]').click(), true");
   assert.deepEqual(await problems(), []);
 });
