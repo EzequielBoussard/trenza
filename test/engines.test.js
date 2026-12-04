@@ -134,12 +134,18 @@ test('la vista previa del exporte dibuja el diagrama', { skip, timeout: 60000 },
   await browser.evaluate("document.querySelector('[data-export]').click(), true");
   // El lienzo de la lupa también está en el recuadro, pero adentro de su marco.
   await browser.waitFor("document.querySelector('[data-preview-frame] > canvas')");
-  // Un lienzo en blanco tiene un solo color: el dibujo tiene que traer varios.
+  // Un lienzo en blanco tiene un solo color: el dibujo tiene que traer varios. Se lee una copia chica
+  // sin aceleración: el Safari de CI no deja leer el lienzo de la vista previa (InvalidStateError).
   const colors = await browser.evaluate(`(() => {
     const canvas = document.querySelector('[data-preview-frame] > canvas');
-    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    const copy = document.createElement('canvas');
+    copy.width = 360;
+    copy.height = Math.round(360 * canvas.height / canvas.width);
+    const context = copy.getContext('2d', { willReadFrequently: true });
+    context.drawImage(canvas, 0, 0, copy.width, copy.height);
+    const { data } = context.getImageData(0, 0, copy.width, copy.height);
     const seen = new Set();
-    for (let i = 0; i < data.length && seen.size < 50; i += 4 * 97) seen.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2]);
+    for (let i = 0; i < data.length && seen.size < 50; i += 4 * 7) seen.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2]);
     return seen.size;
   })()`);
   assert.ok(colors >= 10, `la vista previa tiene ${colors} colores`);

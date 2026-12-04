@@ -76,10 +76,10 @@ export async function startDriver(name, { width = 1280, height = 800 } = {}) {
     async evaluate(expression) {
       const result = await call(base, 'POST', `${session}/execute/async`, {
         script: `const done = arguments[0];
-          (async () => (${expression}))().then((value) => done({ value }), (error) => done({ error: String(error) }));`,
+          (async () => (${expression}))().then((value) => done({ value }), (error) => done({ failed: String(error) }));`,
         args: [],
       });
-      if (result.error) throw new Error(`${expression}: ${result.error}`);
+      if (result.failed) throw new Error(`${expression}: ${result.failed}`);
       return result.value;
     },
     run,
