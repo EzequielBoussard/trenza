@@ -172,20 +172,39 @@ class Tab {
   }
 }
 
+function readPort(file) {
+  try {
+    return readFileSync(file, 'utf8').split(/\r?\n/);
+  } catch {
+    // Todavía no existe, o en Windows el navegador lo tiene abierto mientras lo escribe (EBUSY).
+    return [];
+  }
+}
+
 // El puerto sale del archivo que el navegador deja en su perfil: Edge 155 relanza su proceso
 // principal, y el que se lanzó termina enseguida sin escribir nada.
 async function devToolsEndpoint(profile, failed) {
   const file = join(profile, 'DevToolsActivePort');
   for (const until = Date.now() + 20000; Date.now() < until;) {
     if (failed.error) throw failed.error;
-    const [port, path] = existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\n/) : [];
+    const [port, path] = readPort(file);
     if (port && path) return `ws://127.0.0.1:${port.trim()}${path.trim()}`;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error('el navegador no abrió');
 }
 
+// En CI el navegador a veces no deja el puerto en 20 s, y sin él se caen todas las pruebas.
 export async function launch(executable) {
+  try {
+    return await launchOnce(executable);
+  } catch (error) {
+    console.warn(`el navegador no abrió al primer intento: ${error.message}`);
+    return launchOnce(executable);
+  }
+}
+
+async function launchOnce(executable) {
   const profile = mkdtempSync(join(tmpdir(), 'trenza-'));
   const args = [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
@@ -193,7 +212,11 @@ export async function launch(executable) {
   ];
   // En Ubuntu 24 el sandbox de Chrome no arranca para un usuario común sin cambiar AppArmor.
   if (process.env.CI) args.unshift('--no-sandbox');
-  const child = spawn(executable, args, { stdio: 'ignore' });
+  const child = spawn(executable, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  // Lo último que escribe el navegador va al error si no abre; `unref` no deja a Node esperando.
+  let output = '';
+  child.stderr.on('data', (chunk) => { output = (output + chunk).slice(-1000); });
+  child.stderr.unref();
   const failed = {};
   child.on('error', (error) => { failed.error = error; });
   // El archivo del puerto puede leerse a medio escribir: se reintenta, y si no hay caso se cierra
@@ -213,6 +236,7 @@ export async function launch(executable) {
   } catch (error) {
     child.kill();
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    if (output.trim()) error.message += `\n${output.trim()}`;
     throw error;
   }
 
