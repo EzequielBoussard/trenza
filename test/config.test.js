@@ -154,7 +154,7 @@ interface GigabitEthernet0/0.20
 !
 `.split('\n');
 
-test('una subinterfaz con dot1Q es la puerta de enlace de su VLAN, no un puerto de acceso', () => {
+test('una subinterfaz con dot1Q queda como puerta de enlace de su VLAN y fuera de sus puertos de acceso', () => {
   const interfaces = readInterfaces(ROUTER_ON_A_STICK);
   const vlans = readVlans(ROUTER_ON_A_STICK, interfaces, [{ id: '10', name: 'Ventas' }]);
 

@@ -47,14 +47,14 @@ Es sólo un visor: para editar o simular sigue haciendo falta Packet Tracer.
 
 ## Cómo se lee un `.pkt`
 
-El formato no está documentado. Packet Tracer guarda el XML interno así, y el visor deshace los pasos en orden inverso:
+El formato no está documentado. Packet Tracer comprime el XML interno, lo enmascara, lo cifra y lo vuelve a ofuscar. El visor deshace esas capas en este orden:
 
 1. Ofuscación exterior: el archivo invertido y cada byte con XOR contra un valor que depende de la posición y del largo.
 2. Twofish en modo EAX, con clave y nonce fijos: 16 bytes `0x89` y 16 bytes `0x10`.
 3. Ofuscación interior: otra máscara por posición sobre el texto descifrado.
 4. zlib, con el tamaño descomprimido en los primeros 4 bytes.
 
-Los archivos de la versión 5.0 usan un formato más viejo, sin el paso 2; desde 5.3.3 ya vienen cifrados. Un `.pkz` es un ZIP con el `.pkt` adentro. Hasta la versión 5.x los equipos no tienen identificador y los enlaces los nombran por su posición en la lista. El formato lo documentaron antes [pka2xml](https://github.com/mircodz/pka2xml) y [ptexplorer](https://github.com/axcheron/ptexplorer); Trenza reimplementa la lectura en JavaScript para que corra en el navegador. Twofish está escrito a mano porque WebCrypto no lo incluye, y se prueba contra los vectores del paper original.
+Los archivos de la versión 5.0 usan un formato más viejo, sin los pasos 1 y 2; desde 5.3.3 ya vienen cifrados. Un `.pkz` es un ZIP con el `.pkt` adentro. Hasta la versión 5.x los equipos no tienen identificador y los enlaces los nombran por su posición en la lista. El formato lo documentaron antes [pka2xml](https://github.com/mircodz/pka2xml) y [ptexplorer](https://github.com/axcheron/ptexplorer); Trenza reimplementa la lectura en JavaScript para que corra en el navegador. Twofish está escrito a mano porque WebCrypto no lo incluye, y se prueba contra los vectores del paper original.
 
 El resto de los datos sale del XML y de la `running-config` de cada equipo. Las VLAN, por ejemplo, hay que cruzarlas: el XML guarda número y nombre, y la configuración dice qué puerto pertenece a cuál.
 

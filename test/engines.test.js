@@ -28,8 +28,8 @@ after(async () => {
   site?.close();
 });
 
-// Lo que falle de acá en adelante queda anotado; lo de antes lo delata que la página no arme.
-// Safari anota la CSP al crear un <select>: ese estilo es del árbol interno del control, no de la página.
+// Anota lo que falle desde que se instala; un error de antes se nota porque la página no se arma.
+// Safari anota la CSP al crear un <select>: el estilo se lo pone WebKit al árbol interno del control.
 const watchProblems = `(() => {
   window.problems = [];
   addEventListener('error', (event) => problems.push(event.message));

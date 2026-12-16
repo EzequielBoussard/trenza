@@ -260,7 +260,7 @@ test('al abrir ningún equipo queda bajo los controles, y apilado el diagrama mi
 });
 
 // Un contenedor que escucha clics pasa a ser "clickable" para el lector, y NVDA lo anuncia.
-test('la lista y el diagrama escuchan los clics en cada equipo, no en el contenedor', { skip, timeout: 60000 }, async () => {
+test('cada equipo de la lista y del diagrama escucha su propio clic', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab({ width: 1366, height: 768 });
   await tab.open(`${site.url}/demo`);
   await tab.waitFor("document.querySelectorAll('svg.topology .node').length === 71");

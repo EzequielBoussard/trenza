@@ -273,7 +273,7 @@ export const LABEL_TYPE = {
 
 // Tienen que coincidir con las de styles.css, alternativas incluidas.
 const CONDENSED = "'IBM Plex Sans Condensed', 'Arial Narrow', system-ui, sans-serif";
-export const LABEL_FONT = `600 ${LABEL_TYPE.nameSize}px ${CONDENSED}`;
+const LABEL_FONT = `600 ${LABEL_TYPE.nameSize}px ${CONDENSED}`;
 export const ADDRESS_FONT = `500 ${LABEL_TYPE.addressSize}px ${CONDENSED}`;
 
 // Los equipos que arman la red llevan el nombre más grande, como las ciudades de un mapa: con la
@@ -451,7 +451,7 @@ export function planLabels(devices, positions, measure, limit = Infinity) {
   const rows = discs.map(({ y }) => Math.floor(y / NEIGHBOURHOOD));
 
   // Clave numérica, con una celda de margen para las vecinas del borde: armar una cadena por
-  // vecina costaba más que probar los choques.
+  // vecina cuesta más que probar los choques.
   let firstColumn = Infinity;
   let lastColumn = -Infinity;
   let firstRow = Infinity;
