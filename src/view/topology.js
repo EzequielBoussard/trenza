@@ -409,6 +409,8 @@ export class TopologyView {
     this.hint.className = 'stage__hint';
     this.hint.setAttribute('aria-hidden', 'true');
     this.hint.textContent = t('zoom.twoFingers');
+    // Se mide antes de poner el dibujo: medir después ubica los textos sin el zoom y otra vez con él.
+    const box = this.container.getBoundingClientRect();
     controls.before(viewport);
     this.container.append(this.hint);
     if (focused) this.container.querySelector(`[data-control="${focused}"]`)?.focus();
@@ -426,7 +428,7 @@ export class TopologyView {
       minY: Math.min(...points.map((point) => point.y)),
       maxY: Math.max(...points.map((point) => point.y)),
     };
-    this.measurePixels();
+    this.measurePixels(box);
 
     this.attachNavigation(viewport);
     if (kept && kept.frame.width === width && kept.frame.height === height) {
@@ -890,8 +892,7 @@ export class TopologyView {
   }
 
   // Píxeles por unidad del lienzo y dónde empieza, con la franja que deja `meet` si sobra panel.
-  measurePixels() {
-    const { width, height } = this.viewport.getBoundingClientRect();
+  measurePixels({ width, height } = this.viewport.getBoundingClientRect()) {
     const ratio = Math.min(width / this.frame.width, height / this.frame.height) || 1;
     this.pixels = { ratio, left: (width - this.frame.width * ratio) / 2, top: (height - this.frame.height * ratio) / 2 };
   }

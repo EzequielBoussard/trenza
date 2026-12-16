@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setLanguage } from '../src/i18n.js';
 import { decodePacketTracerFile } from '../src/pkt/decode.js';
-import { locationOf, printable, withoutUnread } from '../src/pkt/model.js';
+import { locationOf, printable, withoutIndentation, withoutUnread } from '../src/pkt/model.js';
 import { buildLegacyFile, buildPackage } from './support/files.js';
 
 // Los mensajes que se comparan abajo son los del idioma por defecto.
@@ -62,6 +62,31 @@ test('antes de armar el árbol se sacan las partes que el visor no lee', () => {
   // Si algo no cierra, el texto vuelve entero para que el parser dé el error.
   const broken = '<A><FILE_MANAGER><FILE_MANAGER></FILE_MANAGER></A>';
   assert.equal(withoutUnread(broken), broken);
+});
+
+test('el recorte deja todo lo que se lee y, de cada puerto, sólo eso', () => {
+  const read = '<PACKETTRACER5><VERSION>8.1.0</VERSION><NETWORK><DESCRIPTION/><DEVICES><DEVICE><ENGINE>'
+    + '<TYPE model="2911">Router</TYPE><NAME>R1</NAME><SYS_NAME>R1</SYS_NAME><SAVE_REF_ID>1</SAVE_REF_ID>'
+    + '<GATEWAY>10.0.0.254</GATEWAY><RUNNINGCONFIG><LINE>hostname R1</LINE></RUNNINGCONFIG>'
+    + '<VLANS><VLAN number="1" name="default"/></VLANS><MODULE><MODEL>HWIC-2T</MODEL><PORT><TYPE>eSerial</TYPE>'
+    + '<POWER>true</POWER><MACADDRESS>0001.437B.ED10</MACADDRESS><IP>10.0.0.1</IP><SUBNET>255.0.0.0</SUBNET>'
+    + '<PORT_GATEWAY>10.0.0.254</PORT_GATEWAY></PORT></MODULE></ENGINE><WORKSPACE><LOGICAL><X>1</X><Y>2</Y>'
+    + '</LOGICAL><PHYSICAL>{a}</PHYSICAL></WORKSPACE></DEVICE></DEVICES><LINKS><LINK><TYPE>eCopper</TYPE><CABLE>'
+    + '<FROM>1</FROM><TO>2</TO><PORT>Serial0/0/0</PORT><TYPE>eStraightThrough</TYPE><FUNCTIONAL>true</FUNCTIONAL>'
+    + '<LENGTH>1</LENGTH></CABLE></LINK></LINKS></NETWORK><PHYSICALWORKSPACE><NODE><UUID_STR>{a}</UUID_STR>'
+    + '<TYPE>2</TYPE><NAME>Sede</NAME></NODE></PHYSICALWORKSPACE>'
+    + '<ACTIVITY><INSTRUCTIONS><PAGE>Paso 1</PAGE></INSTRUCTIONS></ACTIVITY></PACKETTRACER5>';
+  assert.equal(withoutUnread(read), read);
+
+  const full = read.replace('<POWER>', '<BANDWIDTH>100000</BANDWIDTH><IPV6_ENABLED>false</IPV6_ENABLED><POWER>');
+  assert.equal(withoutUnread(full), read);
+});
+
+test('la sangría entre etiquetas se saca; un CDATA y los espacios de un renglón de IOS quedan igual', () => {
+  const xml = '<PACKETTRACER5>\n <NETWORK>\n  <RUNNINGCONFIG>\n   <LINE> ip address 10.0.0.1</LINE>\n   <LINE> </LINE>\n'
+    + '  </RUNNINGCONFIG>\n </NETWORK>\n <PAGE><![CDATA[<b>Paso</b>\n<i>1</i>]]></PAGE>\n</PACKETTRACER5>';
+  assert.equal(withoutIndentation(xml), '<PACKETTRACER5><NETWORK><RUNNINGCONFIG><LINE> ip address 10.0.0.1</LINE>'
+    + '<LINE> </LINE></RUNNINGCONFIG></NETWORK><PAGE><![CDATA[<b>Paso</b>\n<i>1</i>]]></PAGE></PACKETTRACER5>');
 });
 
 test('los caracteres de control que guarda IOS se escriben como los muestra IOS', () => {

@@ -121,6 +121,9 @@ function h(x, keyWords) {
   return mds(y0, y1, y2, y3);
 }
 
+const g = (sbox, x) =>
+  (sbox[0][x & 0xff] ^ sbox[1][(x >>> 8) & 0xff] ^ sbox[2][(x >>> 16) & 0xff] ^ sbox[3][x >>> 24]) >>> 0;
+
 function reedSolomonWord(key, offset) {
   let word = 0;
   for (let row = 0; row < 4; row++) {
@@ -157,14 +160,19 @@ export class Twofish {
     }
 
     // Las palabras Reed-Solomon se usan en orden inverso al derivarlas de la clave.
-    this.sboxKey = [];
+    const sboxKey = [];
     for (let i = k - 1; i >= 0; i--) {
-      this.sboxKey.push(reedSolomonWord(key, i * 8));
+      sboxKey.push(reedSolomonWord(key, i * 8));
     }
+    // h trata cada byte por separado y junta los 4 con XOR: con la clave fija alcanza una tabla por
+    // byte. h(0) se descuenta de las otras 3 para que entre una sola vez.
+    const zero = h(0, sboxKey);
+    this.sbox = [0, 8, 16, 24].map((shift) =>
+      Int32Array.from({ length: 256 }, (_, value) => h(value << shift, sboxKey) ^ (shift ? zero : 0)));
   }
 
   encryptBlock(input, output) {
-    const s = this.sboxKey;
+    const s = this.sbox;
     const k = this.subkeys;
 
     let r0 = (readWordLE(input, 0) ^ k[0]) >>> 0;
@@ -173,8 +181,8 @@ export class Twofish {
     let r3 = (readWordLE(input, 12) ^ k[3]) >>> 0;
 
     for (let round = 0; round < 16; round++) {
-      const t0 = h(r0, s);
-      const t1 = h(rotl(r1, 8), s);
+      const t0 = g(s, r0);
+      const t1 = g(s, rotl(r1, 8));
       const f0 = (t0 + t1 + k[2 * round + 8]) >>> 0;
       const f1 = (t0 + 2 * t1 + k[2 * round + 9]) >>> 0;
       const next2 = rotr((r2 ^ f0) >>> 0, 1);

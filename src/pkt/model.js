@@ -16,23 +16,18 @@ const DEVICE_CATEGORIES = [
 // Con \b, para que "TabletPC" no caiga en infraestructura por "table".
 const INFRASTRUCTURE = /power distribution|coaxial\s*splitter|\b(rack|shelf|table)\b/i;
 
-function childText(parent, tagName) {
-  for (const child of parent.children) {
-    if (child.tagName === tagName) return child.textContent.trim();
-  }
-  return '';
-}
-
 function childNamed(parent, tagName) {
-  for (const child of parent.children) {
+  for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
     if (child.tagName === tagName) return child;
   }
   return null;
 }
 
+const childText = (parent, tagName) => childNamed(parent, tagName)?.textContent.trim() ?? '';
+
 function childrenNamed(parent, tagName) {
   const found = [];
-  for (const child of parent.children) {
+  for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
     if (child.tagName === tagName) found.push(child);
   }
   return found;
@@ -202,14 +197,23 @@ function readLink(linkNode) {
   };
 }
 
-// Más de la mitad del XML: el ambiente de la vista física, archivos, clientes, IoT, IPv6 de cada
-// puerto y, en una actividad, la corrección y los bloqueos. Nada se lee.
+// Nada de esto se lee, y pesa más de la mitad del XML: sobre todo el ambiente de la vista física y,
+// en una actividad, la corrección y los bloqueos.
 const UNREAD = [
   'ENVIRONMENT', 'FILE_MANAGER', 'THING_MODEL', 'PIXMAPBANK',
   'WIRELESS_CLIENT', 'CELLULAR_CLIENT', 'BLUETOOTH_MANAGER', 'ALGORITHM_SETTINGS', 'EMAIL_CLIENT',
   'PHYSICAL_CPUR', 'COORD_SETTINGS', 'USER_APPS', 'EXT_ATTRIBUTES', 'IOE_CLIENT', 'NDV6',
   'DHCPV6_MAIN', 'PARENT_PATH',
   'COMPARISONS', 'INITIALSETUP', 'LOCKINGTREE',
+  'OPTIONS', 'SCRIPT_MODULE', 'COMMAND_LOGS', 'GEOVIEW_GRAPHICSITEMS', 'NOTES', 'LICENSE_MANAGER', 'SECURITY',
+  'VTP', 'STARTUPCONFIG', 'DNS_CLIENT', 'DHCP_CLIENT', 'TERMINAL_SETTINGS', 'SIG_IPSPROCESS', 'LOCK_SETTINGS',
+  // De cada PORT se leen TYPE, IP, SUBNET, MACADDRESS, PORT_GATEWAY y POWER.
+  'PINS', 'BANDWIDTH', 'FULLDUPLEX', 'AUTONEGOTIATEBANDWIDTH', 'AUTONEGOTIATEDUPLEX', 'AUTONEGOTIATESPEED',
+  'SPEED', 'BIA', 'CLOCKRATE', 'CLOCKRATEFLAG', 'CHANNEL', 'CHANNEL5GHZ', 'COVERAGERANGE', 'MEDIATYPE',
+  'SAVED_FULLDUPLEX', 'UP_METHOD', 'TIMEOUT', 'PORT_DNS', 'PORT_DHCP_ENABLE', 'DHCP_SERVER_IP', 'PC_FIREWALL',
+  'PC_IPV6_FIREWALL', 'ND_SUPPRESSED', 'IP_UNNUMBERED', 'FIBERMULTIMODE', 'IPV6_ENABLED', 'IPV6_ADDRESSES',
+  'IPV6_ADDRESS_AUTOCONFIG', 'IPV6_LINK_LOCAL', 'IPV6_DEFAULT_LINK_LOCAL', 'IPV6_PORT_GATEWAY', 'IPV6_PORT_DNS',
+  'IPV6_PORT_DHCP_ENABLED',
 ];
 
 // Se saca del texto antes de armar el árbol, que es lo que más tarda al abrir. Si algo no
@@ -237,6 +241,14 @@ export function withoutUnread(text) {
   return kept.join('');
 }
 
+// Cada renglón de sangría es un nodo de texto, y hay más de esos que etiquetas. En un CDATA (el HTML
+// de las instrucciones) un salto entre etiquetas puede valer un espacio: ahí no se toca.
+export function withoutIndentation(text) {
+  return text.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/)
+    .map((part, index) => (index % 2 ? part : part.replace(/>\n\s*</g, '><')))
+    .join('');
+}
+
 // XML no admite caracteres de control, y IOS los guarda: `banner motd` va entre dos Ctrl+C. Se
 // escriben como los muestra IOS, ^C.
 export function printable(text) {
@@ -253,7 +265,8 @@ function readInstructions(root) {
 }
 
 export function buildNetworkModel(xmlText) {
-  const document = new DOMParser().parseFromString(printable(withoutUnread(xmlText)), 'application/xml');
+  const lean = withoutIndentation(withoutUnread(xmlText));
+  const document = new DOMParser().parseFromString(printable(lean), 'application/xml');
   if (document.querySelector('parsererror')) {
     throw new Error(t('error.xml'));
   }
