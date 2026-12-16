@@ -224,7 +224,7 @@ test('lee un enlace serie con encapsulado Cisco HDLC', () => {
   assert.equal(packet.destination, '192.168.3.2');
 });
 
-test('el bucle local de BSD se resuelve por la versión del paquete, no por la familia', () => {
+test('el bucle local de BSD se resuelve por la versión de IP del paquete, sea cual sea la familia', () => {
   const capture = decodeCapture(buildCapture([
     Buffer.concat([Buffer.from([2, 0, 0, 0]), ipv4(1, '127.0.0.1', '127.0.0.1', Buffer.alloc(8))]),
   ], 0));

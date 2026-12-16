@@ -181,7 +181,7 @@ export function readAccessLists(configLines, interfaces = []) {
   for (const raw of configLines) {
     const line = raw.trim();
 
-    // `access-class` filtra quién entra por Telnet o SSH: se aplica a las líneas vty, no a una interfaz.
+    // `access-class` filtra quién entra por Telnet o SSH, así que queda aplicada en las líneas vty.
     const header = line.match(/^line\s+(.+)$/i);
     if (header) terminal = header[1].replace(/\s+/g, ' ');
     const restricted = line.match(/^(?:ipv6 )?access-class\s+(\S+)\s+(in|out)\b/i);

@@ -52,7 +52,7 @@ async function decodeModern(bytes) {
   return inflateWithSizeHeader(deobfuscateInner(decrypted));
 }
 
-// El formato más viejo no lleva la capa de cifrado. Un archivo de 5.3.3 ya viene cifrado.
+// El formato más viejo no lleva la capa exterior ni el cifrado. Un archivo de 5.3.3 ya viene cifrado.
 async function decodeLegacy(bytes) {
   return inflateWithSizeHeader(deobfuscateInner(bytes));
 }

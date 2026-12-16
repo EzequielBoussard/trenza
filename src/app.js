@@ -166,7 +166,7 @@ function renderDeviceList(term = '') {
   search.value = term;
   elements.rail.append(search);
 
-  // En un teléfono la lista va plegada y sin desplazamiento propio: con él, el dedo quedaba
+  // En un teléfono la lista va plegada y sin desplazamiento propio: con él, el dedo queda
   // atrapado entre la lista y el diagrama. Al buscar se muestra sola (`is-searching`).
   const list = createElement('ul', 'device-list');
   list.id = 'device-list';
@@ -723,7 +723,7 @@ async function open(name, bytes, { example = false } = {}) {
 }
 
 // El botón que abrió o cerró el archivo puede haber desaparecido y el foco caería en cualquier
-// lado. Al cargar la página no había foco que perder.
+// lado. Al cargar la página no hay foco que perder.
 function rescueFocus(trigger, target) {
   if (!trigger || trigger === document.body) return;
   const focused = document.activeElement;
@@ -872,7 +872,7 @@ function crossfade(change, origin) {
 const REVEAL_MS = 700;
 
 // La imagen de la transición cubre también lo que tapan las barras del navegador (100lvh en un
-// iPhone): medido con innerHeight, el círculo no llegaba a las esquinas de abajo.
+// iPhone): medido con innerHeight, el círculo no llega a las esquinas de abajo.
 function revealArea() {
   const probe = document.createElement('div');
   const box = { position: 'fixed', top: '0', left: '0', width: '100lvw', height: '100lvh', visibility: 'hidden' };
