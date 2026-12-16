@@ -1288,6 +1288,13 @@ body[data-dragging] .dropveil { display: grid; }
   color: var(--text-faint);
 }
 
+.rail__summary {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+.rail__summary .panel-section { padding-inline: 1rem; }
+
 .toggle {
   display: flex;
   align-items: center;
@@ -2180,6 +2187,12 @@ button.pick-list__pick:hover { background: var(--raised); }
   /* Los detalles ya asoman debajo (app.js): el botón sobra. */
   .peek.is-redundant { display: none; }
   .zoom__button--panel { display: none; }
+  /* Apiladas, protocolos y conversaciones de la captura van en el panel, debajo de la tabla. */
+  .rail__summary { display: none; }
+}
+
+@media (min-width: 1180.02px) {
+  .panel-section--stacked { display: none; }
 }
 
 /* El panel plegado: su columna y su separador se van, y el diagrama se reparte en ese ancho. */

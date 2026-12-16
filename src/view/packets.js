@@ -463,7 +463,8 @@ export function fitHexDumps(container) {
   }
 }
 
-export function renderCaptureSummary(container, capture, packets, { title, onConversation, activeConversation } = {}) {
+// `stacked`: con las columnas a la vista, protocolos y conversaciones van en la de la izquierda (app.js).
+export function renderCaptureSummary(container, capture, packets, { title, stacked = false, ...picks } = {}) {
   container.replaceChildren();
 
   const header = createElement('header', 'panel-head');
@@ -473,7 +474,7 @@ export function renderCaptureSummary(container, capture, packets, { title, onCon
   );
   container.append(header);
 
-  const { protocols, bytes, conversations } = statsOf(packets);
+  const { bytes } = statsOf(packets);
 
   const span = packets.length > 1 ? packets[packets.length - 1].timestamp - packets[0].timestamp : 0;
   const seconds = new Intl.NumberFormat(getLocale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -498,6 +499,14 @@ export function renderCaptureSummary(container, capture, packets, { title, onCon
   section.append(createElement('h3', 'panel-section__title', t('panel.file')), facts);
   container.append(section);
 
+  const breakdown = captureBreakdown(packets, picks);
+  if (stacked) for (const part of breakdown) part.classList.add('panel-section--stacked');
+  container.append(...breakdown);
+}
+
+// Los protocolos y las 10 conversaciones mayores; cada conversación filtra la captura.
+export function captureBreakdown(packets, { onConversation, activeConversation } = {}) {
+  const { protocols, conversations } = statsOf(packets);
   const ranked = [...protocols.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
   const breakdown = createElement('dl', 'facts');
   for (const [protocol, count] of ranked) {
@@ -505,9 +514,8 @@ export function renderCaptureSummary(container, capture, packets, { title, onCon
   }
   const protocolSection = createElement('section', 'panel-section');
   protocolSection.append(createElement('h3', 'panel-section__title', t('panel.protocols')), breakdown);
-  container.append(protocolSection);
 
-  if (conversations.length === 0) return;
+  if (conversations.length === 0) return [protocolSection];
   const list = createElement('ul', 'pick-list');
   for (const { ends, count } of conversations) {
     const button = createElement(onConversation ? 'button' : 'span', 'pick-list__pick');
@@ -531,7 +539,7 @@ export function renderCaptureSummary(container, capture, packets, { title, onCon
   }
   const conversationSection = createElement('section', 'panel-section');
   conversationSection.append(createElement('h3', 'panel-section__title', t('panel.conversations')), list);
-  container.append(conversationSection);
+  return [protocolSection, conversationSection];
 }
 
 // El mismo par escrito en cualquier orden o con mayúsculas.

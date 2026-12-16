@@ -9,7 +9,9 @@ import { dissectPacket } from './pcap/dissect.js';
 import { TopologyView } from './view/topology.js';
 import { CATEGORY_ORDER, cablePath, labelFontsReady, selectVisible } from './view/graph.js';
 import { categoryIcon, createElement, markScrollable, renderDeviceInspector, renderNetworkSummary } from './view/inspector.js';
-import { PacketTableView, conversationKey, fitHexDumps, renderPacketInspector, renderCaptureSummary } from './view/packets.js';
+import {
+  PacketTableView, captureBreakdown, conversationKey, fitHexDumps, renderPacketInspector, renderCaptureSummary,
+} from './view/packets.js';
 import { readSourceFromLocation } from './share.js';
 import { wireExportDialog } from './view/export-dialog.js';
 import { download } from './download.js';
@@ -635,6 +637,10 @@ function paintCapture(keep = false) {
     createElement('p', 'rail__hint rail__hint--keys', t('rail.multiselect')),
     announcer.region,
   );
+  // De toda la captura: sigue a la vista con un paquete elegido.
+  const summary = createElement('div', 'rail__summary');
+  summary.append(...captureBreakdown(state.packets, { onConversation: (ends) => showConversation(ends, null, elements.rail) }));
+  elements.rail.append(summary);
 
   showPacketSelection(state.packetTable.getSelection(), null);
 }
@@ -642,14 +648,19 @@ function paintCapture(keep = false) {
 function showPacketSelection(selection, last) {
   state.packetSelection = selection.map((packet) => packet.index);
   const pair = state.packetTable.conversation;
-  const conversation = { onConversation: showConversation, activeConversation: pair ? conversationKey(pair) : null };
+  const active = pair ? conversationKey(pair) : null;
+  const conversation = { onConversation: showConversation, activeConversation: active };
+  // En su lugar: el botón de la columna que se acaba de pulsar conserva el foco.
+  for (const button of elements.rail.querySelectorAll('[data-conversation]')) {
+    button.setAttribute('aria-pressed', String(conversationKey(button.dataset.conversation.split(' ')) === active));
+  }
 
   if (selection.length === 1 || (last && selection.length === 0)) {
     renderPacketInspector(elements.panel, last ?? selection[0], { ...conversation, origin: state.packets[0]?.timestamp });
   } else if (selection.length > 1) {
     renderCaptureSummary(elements.panel, state.capture, selection, { title: t('panel.selection'), ...conversation });
   } else {
-    renderCaptureSummary(elements.panel, state.capture, state.packets, conversation);
+    renderCaptureSummary(elements.panel, state.capture, state.packets, { ...conversation, stacked: true });
   }
   fitPanel();
 }
@@ -662,7 +673,7 @@ function fitPanel() {
 
 // Como si se hubiera escrito el par; la misma del resumen otra vez lo borra. El panel se rehace:
 // el foco vuelve al mismo botón y, desde un paquete, ese paquete sigue elegido.
-function showConversation(ends, packet) {
+function showConversation(ends, packet, scope = elements.panel) {
   const pair = state.packetTable.conversation;
   const again = !packet && pair && conversationKey(pair) === conversationKey(ends);
   searchFor(again ? '' : ends.join(' '));
@@ -671,7 +682,7 @@ function showConversation(ends, packet) {
     showPacketSelection([packet], packet);
   }
   const key = ends.join(' ');
-  [...elements.panel.querySelectorAll('[data-conversation]')].find((button) => button.dataset.conversation === key)?.focus();
+  [...scope.querySelectorAll('[data-conversation]')].find((button) => button.dataset.conversation === key)?.focus();
 }
 
 function showCapture(bytes) {

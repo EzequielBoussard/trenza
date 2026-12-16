@@ -332,7 +332,6 @@ export function renderDeviceInspector(container, device, devicesById, picking) {
 
   const gateway = device.interfaces.map((entry) => entry.gateway).find(Boolean);
   const identity = [
-    [t('panel.type'), device.type || '-'],
     [t('panel.model'), device.model || '-'],
     [t('panel.links'), String(device.links.length)],
   ];
