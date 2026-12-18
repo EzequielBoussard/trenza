@@ -13,7 +13,7 @@ import {
   PacketTableView, captureBreakdown, conversationKey, fitHexDumps, renderPacketInspector, renderCaptureSummary,
 } from './view/packets.js';
 import { readSourceFromLocation } from './share.js';
-import { wireExportDialog } from './view/export-dialog.js';
+import { nextPaint, wireExportDialog } from './view/export-dialog.js';
 import { download } from './download.js';
 import { applyTheme, getTheme, toggleTheme } from './theme.js';
 import { weave } from './logo.js';
@@ -111,6 +111,13 @@ function setStatus(key, values = null, tone = 'info') {
   state.status = { key, values, tone };
   elements.status.textContent = t(key, resolveValues(values));
   elements.status.dataset.tone = tone;
+}
+
+// Leer un archivo grande traba la página, así que la barra de espera se pinta antes. Uno chico
+// abre antes de que la barra asome (400 ms) y esperar el cuadro sólo lo demoraría.
+async function showReading(bytes) {
+  setStatus('status.reading', null, 'busy');
+  if (bytes.length > 256 * 1024) await nextPaint();
 }
 
 // Por data-i18n, para que el cambio de idioma lo vuelva a traducir.
@@ -525,7 +532,7 @@ async function compareFile(file) {
     setStatus('error.compareCapture', null, 'error');
     return;
   }
-  setStatus('status.reading');
+  await showReading(bytes);
   try {
     const decoded = await decodePacketTracerFile(bytes);
     compareWith(buildNetworkModel(new TextDecoder().decode(decoded.xml)), { file: file.name });
@@ -716,7 +723,7 @@ async function open(name, bytes, { example = false } = {}) {
   refreshTitle();
   document.documentElement.dataset.loaded = 'true';
   rescueFocus(trigger, elements.fileName);
-  setStatus('status.reading');
+  await showReading(bytes);
 
   try {
     if (looksLikeCapture(name, bytes)) {
@@ -839,7 +846,10 @@ async function openExample(kind = 'network') {
   const path = EXAMPLES[kind];
   const there = kind === 'network' ? DEMO_PATH.test(location.pathname) : location.pathname === '/';
   if (!there) go(kind === 'network' ? '/demo' : '/');
-  setStatus('status.reading');
+  setStatus('status.reading', null, 'busy');
+  // En la portada la barra de estado no se ve: la espera se marca en el botón del ejemplo.
+  const button = document.querySelector(`button[data-example="${kind}"]`);
+  button.dataset.busy = '';
   // En /demo el guion de la cabecera ya pidió la red, en paralelo con los módulos.
   const early = kind === 'network' ? window.pendingExample : null;
   window.pendingExample = null;
@@ -849,6 +859,8 @@ async function openExample(kind = 'network') {
     await open(path.split('/').pop(), new Uint8Array(await response.arrayBuffer()), { example: true });
   } catch (error) {
     showFailure(error.message);
+  } finally {
+    delete button.dataset.busy;
   }
 }
 
@@ -1111,6 +1123,8 @@ async function start() {
   if (document.documentElement.dataset.loaded) labelFontsReady();
   let source = null;
   try {
+    // Con /demo o ?src= el archivo todavía está bajando: sin esto la barra diría "Ningún archivo abierto".
+    if (document.documentElement.dataset.loaded) setStatus('status.reading', null, 'busy');
     source = await readSourceFromLocation();
     if (source) await open(source.name, source.bytes);
     if (!source && DEMO_PATH.test(location.pathname)) await openExample();
@@ -1119,7 +1133,10 @@ async function start() {
     setStatus('status.linkFailed', { reason: error.message }, 'error');
   }
   // El guion de la cabecera ya mostró el visor; si no se abrió nada, vuelve la portada.
-  if (!state.file) delete document.documentElement.dataset.loaded;
+  if (!state.file) {
+    delete document.documentElement.dataset.loaded;
+    if (state.status.tone === 'busy') setStatus('status.idle');
+  }
   window.addEventListener('hashchange', selectFromHash);
 
   acceptLaunchedFiles();
