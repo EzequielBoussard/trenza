@@ -216,7 +216,7 @@ body {
   background: var(--ground);
   color: var(--text);
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -224,6 +224,12 @@ body {
 :focus-visible {
   outline: 2px solid var(--orange);
   outline-offset: 2px;
+}
+
+/* El gris del navegador (y la opacidad que suma Firefox) no llega a 4,5:1 contra el campo. */
+::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
 }
 
 .skip {
@@ -1379,7 +1385,7 @@ body[data-dragging] .dropveil { display: grid; }
 }
 
 .device-chip__meta {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   color: var(--text-faint);
 }
 
@@ -1789,7 +1795,7 @@ button.key__row:hover { background: var(--raised); }
   padding: 0.3rem 0.4rem 0.3rem 0;
   border-bottom: 1px solid var(--line);
   font-family: var(--font-display);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2220,6 +2226,9 @@ button.pick-list__pick:hover { background: var(--raised); }
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+
+  /* Los cables del diagrama conservan su color: la muestra también, o no hay cómo emparejarlos. */
+  .legend__swatch { forced-color-adjust: none; }
 }
 
 /* El detalle toma el ancho que sobra y se corta con puntos: con su ancho entero la tabla no entra
