@@ -92,6 +92,10 @@ const ZOOMED_NAME_PX = 40;
 const FAR_LABELS_FROM = 500;
 const LEGIBLE_NAME_PX = 4;
 
+// Hasta esta cantidad de equipos, apagar y encender se funde: con 213 y la CPU 6 veces más lenta,
+// un cuadro del fundido tarda 200 ms.
+const FADES_UP_TO = 100;
+
 // En esas redes, mientras la vista se mueve la placa desplaza la imagen ya pintada; quieta este
 // tiempo, se vuelve a pintar nítida.
 const STILL_AFTER = 160;
@@ -335,7 +339,7 @@ export class TopologyView {
     // `group`: el lector de pantalla puede entrar y recorrer los equipos.
     const svg = element('svg', {
       viewBox: `0 0 ${width} ${height}`,
-      class: 'topology',
+      class: devices.length > FADES_UP_TO ? 'topology' : 'topology has-fades',
       role: 'group',
       'aria-label': t('export.caption', {
         devices: countOf('devices', devices.length),
@@ -902,13 +906,14 @@ export class TopologyView {
     this.settle();
   }
 
-  // El botón de la casa. Si el panel cambió de forma desde el último reparto, volver a la vista
-  // vieja dejaría franjas vacías: se reparte de nuevo.
+  // El botón de la casa. Si el panel cambió de forma se reparte de nuevo (la vista vieja dejaría
+  // franjas vacías); si no, se desliza hasta el encuadre entero y se ve de qué parte se venía.
   fit() {
     if (this.last && Math.abs(Math.log(this.panelAspect() / this.aspect)) > FIT_TOLERANCE) {
       this.render(this.last.model, { showInfrastructure: this.last.showInfrastructure });
     } else {
-      this.resetView();
+      this.target = { x: 0, y: 0, scale: 1 };
+      this.glide();
     }
   }
 
