@@ -85,7 +85,7 @@ const DICTIONARIES = {
 
     'rail.devices': 'Devices',
     'rail.infrastructure': 'Include infrastructure',
-    'rail.searchDevices': 'Name, type, IP, subnet or VLAN',
+    'rail.searchDevices': 'Name, IP or VLAN',
     'rail.list': 'List',
     'rail.listName': 'List of devices',
     'rail.noMatches': 'No matches.',
@@ -484,7 +484,7 @@ const DICTIONARIES = {
 
     'rail.devices': 'Equipos',
     'rail.infrastructure': 'Incluir infraestructura',
-    'rail.searchDevices': 'Nombre, tipo, IP, subred o VLAN',
+    'rail.searchDevices': 'Nombre, IP o VLAN',
     'rail.list': 'Lista',
     'rail.listName': 'Lista de equipos',
     'rail.noMatches': 'Sin coincidencias.',
