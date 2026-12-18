@@ -248,6 +248,10 @@ body {
 
 .skip:focus { transform: translateY(0); }
 
+@media (pointer: coarse) {
+  .skip { padding-block: 0.75rem; }
+}
+
 .workspace:focus { outline: none; }
 
 /* Cabecera */
@@ -914,6 +918,14 @@ html:not([data-loaded]) .workspace {
 .grip--rail { grid-area: rail; justify-self: end; margin-right: -7px; }
 .grip--panel { grid-area: panel; justify-self: start; margin-left: -7px; }
 
+/* Con el dedo, 24 px centrados en el borde: más anchos taparían los controles del diagrama. */
+@media (pointer: coarse) {
+  .grip { width: 24px; }
+  .grip--rail { margin-right: -12px; }
+  .grip--panel { margin-left: -12px; }
+  .grip::after { margin-inline: auto; }
+}
+
 .grip::after {
   content: '';
   display: block;
@@ -998,11 +1010,11 @@ html:not([data-loaded]) .workspace {
   cursor: pointer;
 }
 
-/* 40 px: la franja que el diagrama deja libre para ellos crece con su alto. */
+/* 44 px: la franja que el diagrama deja libre para ellos crece con su alto. */
 @media (pointer: coarse) {
   .zoom__button {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
   }
 }
 
@@ -1105,7 +1117,7 @@ html:not([data-loaded]) .workspace {
   .legend { gap: 0.1rem 0.75rem; }
 
   .legend__item {
-    padding-block: 0.8rem;
+    min-height: 2.75rem;
     margin-block: 0;
   }
 }
@@ -1361,7 +1373,7 @@ body[data-dragging] .dropveil { display: grid; }
   cursor: pointer;
 }
 
-/* Alto táctil de 44 px para el buscador y las casillas; las filas de la lista, 40.
+/* Alto táctil de 44 px para el buscador, las casillas y las filas de la lista.
    Con menos de 16 px Safari en iPhone hace zoom sobre el campo al tocarlo. */
 @media (pointer: coarse) {
   .toggle,
@@ -1373,7 +1385,7 @@ body[data-dragging] .dropveil { display: grid; }
   .language { font-size: 16px; }
 
   .device-chip {
-    min-height: 40px;
+    min-height: 44px;
     align-items: center;
   }
 }
@@ -1730,7 +1742,7 @@ button.key__row:hover { background: var(--raised); }
 .key__row[aria-pressed='true'] { border-color: var(--line); background: var(--raised); }
 
 @media (pointer: coarse) {
-  button.key__row { min-height: 40px; }
+  .key__row { min-height: 44px; }
 }
 
 .key__name { flex: 1; font-weight: 500; }
@@ -1797,7 +1809,7 @@ button.key__row:hover { background: var(--raised); }
 .activity__toggle > summary:hover { color: var(--text); }
 
 @media (pointer: coarse) {
-  .activity__toggle > summary { padding: 0.55rem 0; }
+  .activity__toggle > summary { padding: 0.75rem 0; }
 }
 
 .rich-text {
@@ -1996,7 +2008,7 @@ button.key__row:hover { background: var(--raised); }
 .connections__peer--pick:hover { text-decoration-color: var(--orange); }
 
 @media (pointer: coarse) {
-  .connections__peer--pick { min-width: 2.5rem; min-height: 2.5rem; text-align: left; }
+  .connections__peer--pick { min-width: 2.75rem; min-height: 2.75rem; text-align: left; }
   /* En una frase la medida mínima abre huecos entre las palabras: el relleno agranda el blanco sin mover el texto. */
   .review .connections__peer--pick {
     min-width: 0;
@@ -2048,7 +2060,7 @@ button.pick-list__pick:hover { background: var(--raised); }
 .pick-list__pick[aria-pressed='true'] { border-color: var(--line); background: var(--raised); }
 
 @media (pointer: coarse) {
-  button.pick-list__pick { min-height: 40px; }
+  button.pick-list__pick { min-height: 44px; align-content: center; }
 }
 
 .pick-list__text {
@@ -2158,7 +2170,8 @@ button.pick-list__pick:hover { background: var(--raised); }
 
 @media (pointer: coarse) {
   .table--packets td { padding-block: 0.8rem; }
-  .sortable { min-height: 44px; }
+  .packet-row { height: 2.75rem; }
+  .sortable { min-width: 44px; min-height: 44px; }
 }
 
 .table--packets tbody { user-select: none; }
@@ -2212,8 +2225,9 @@ button.pick-list__pick:hover { background: var(--raised); }
 
 @media (pointer: coarse) {
   .peek {
-    height: calc(2.5rem + 2px);
-    line-height: 2.5rem;
+    max-width: calc(100% - 13.5rem);
+    height: calc(2.75rem + 2px);
+    line-height: 2.75rem;
   }
 }
 
@@ -2241,7 +2255,7 @@ button.pick-list__pick:hover { background: var(--raised); }
 }
 
 @media (max-height: 30rem) and (pointer: coarse) {
-  .peek { width: calc(2.5rem + 2px); }
+  .peek { width: calc(2.75rem + 2px); }
 }
 
 @media (max-width: 1180px) {
