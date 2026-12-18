@@ -561,6 +561,23 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
   background: rgb(0 0 0 / 0.55);
 }
 
+/* Entra con un fundido corto sobre lo que se estaba mirando. */
+.dialog[open],
+.dialog[open]::backdrop {
+  transition: opacity 160ms ease-out, translate 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@starting-style {
+  .dialog[open],
+  .dialog[open]::backdrop { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .dialog[open] { translate: 0 0.5rem; }
+  }
+}
+
 .dialog__form {
   display: flex;
   flex-direction: column;
@@ -1485,6 +1502,11 @@ body[data-dragging] .dropveil { display: grid; }
 .topology.has-path .link.is-path,
 .topology.has-path .node.is-path { opacity: 1; }
 .topology.has-path .link.is-path .link__strand { stroke-width: 3; }
+
+/* Con pocos equipos (FADES_UP_TO en topology.js), apagar y encender se funde: el SVG no se
+   compone por partes y cada cuadro del fundido lo repinta entero. */
+.topology.has-fades .node,
+.topology.has-fades .link { transition: opacity 150ms ease-out; }
 
 .node { cursor: pointer; }
 
@@ -2434,9 +2456,14 @@ button.pick-list__pick:hover { background: var(--raised); }
     border-right: 2px solid currentColor;
     border-bottom: 2px solid currentColor;
     transform: translateY(-20%) rotate(45deg);
+    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
   }
 
   .rail__expand[aria-expanded='true']::after { transform: translateY(20%) rotate(225deg); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rail__expand::after { transition: none; }
+  }
 
   .rail:not(.is-open):not(.is-searching) .device-list { display: none; }
   .rail.is-searching > .rail__expand { display: none; }
