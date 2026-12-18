@@ -364,8 +364,6 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
 
 .masthead__file {
   grid-area: file;
-  display: flex;
-  align-items: center;
   min-width: 0;
   /* En /demo se pinta vacío hasta que llega el nombre; así la fila no crece después. */
   min-height: 1em;
