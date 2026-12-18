@@ -275,7 +275,7 @@ function connectionList(device, devicesById, picking) {
       createElement('span', 'connections__peer-port', connection.peerPort || ''),
     );
     if (connection.length > 0) {
-      item.append(createElement('span', 'connections__length', `${meters.format(connection.length)}\u00a0m`));
+      item.append(createElement('span', 'connections__length', t('panel.cableLength', { length: meters.format(connection.length) })));
     }
     list.append(item);
   }
