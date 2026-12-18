@@ -787,6 +787,40 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
 
 .statusbar[data-tone='warn'] { color: var(--brown); }
 
+/* Leyendo un archivo grande el hilo principal no atiende: la barra la mueve el compositor, y
+   sólo con transform (con opacidad y demora Chrome no la compone). Espera fuera del recorte. */
+.statusbar[data-tone='busy'],
+.button[data-busy] {
+  position: relative;
+  overflow: hidden;
+}
+
+.statusbar[data-tone='busy']::after,
+.button[data-busy]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 35%;
+  height: 2px;
+  background: var(--orange);
+  animation: busy 1.2s 400ms ease-in-out infinite backwards;
+}
+
+@keyframes busy {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(290%); }
+}
+
+/* Sin movimiento, una línea quieta. */
+@media (prefers-reduced-motion: reduce) {
+  .statusbar[data-tone='busy']::after,
+  .button[data-busy]::after {
+    width: 100%;
+    animation: none;
+  }
+}
+
 /* Estructura */
 
 .workspace {
@@ -2229,6 +2263,12 @@ button.pick-list__pick:hover { background: var(--raised); }
 
   /* Los cables del diagrama conservan su color: la muestra también, o no hay cómo emparejarlos. */
   .legend__swatch { forced-color-adjust: none; }
+
+  .statusbar[data-tone='busy']::after,
+  .button[data-busy]::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
 }
 
 /* El detalle toma el ancho que sobra y se corta con puntos: con su ancho entero la tabla no entra

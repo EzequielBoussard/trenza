@@ -175,7 +175,7 @@ function exportInventory(state, setStatus, { name, language }) {
 
 // Dibujar una red grande bloquea la página: el aviso tiene que pintarse antes. Con la pestaña
 // oculta no hay cuadros, y el tope evita que el exporte quede esperando.
-const nextPaint = () => new Promise((resolve) => {
+export const nextPaint = () => new Promise((resolve) => {
   requestAnimationFrame(() => setTimeout(resolve));
   setTimeout(resolve, 100);
 });
