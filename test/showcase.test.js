@@ -33,7 +33,7 @@ test('la captura de ejemplo se lee entera', () => {
 // baja un archivo que la imagen no usa.
 test('la precarga de la portada pide lo mismo que la imagen', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const script = html.match(/<script>([^<]*)<\/script>/)[1];
+  const script = html.split('<script>')[1].split('</script>')[0];
 
   for (const theme of ['dark', 'light']) {
     const image = html.match(new RegExp(`<img class="intro__image intro__image--${theme}"[^>]*>`))[0];
@@ -48,7 +48,7 @@ test('la precarga de la portada pide lo mismo que la imagen', () => {
 test('el hash del guion en línea coincide con el de la política de seguridad', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const headers = readFileSync(new URL('../_headers', import.meta.url), 'utf8');
-  const script = html.match(/<script>([^<]*)<\/script>/)[1];
+  const script = html.split('<script>')[1].split('</script>')[0];
   const hash = createHash('sha256').update(script, 'utf8').digest('base64');
   assert.ok(headers.includes(`'sha256-${hash}'`));
 });

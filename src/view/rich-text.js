@@ -36,10 +36,16 @@ function commandLine(node) {
 
 // Sin esto la política de seguridad anota un aviso en la consola por cada estilo de Word y cada
 // atributo on..., aunque el documento sea inerte y no los ejecute.
-function unstyled(page) {
-  return page
-    .replace(/<style[\s\S]*?<\/style\s*>/gi, '')
-    .replace(/\s(?:style|on[a-z]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+const STYLED = /<style[\s\S]*?<\/style\s*>|\s(?:style|on[a-z]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+
+// Hasta que no cambie: sacar un pedazo puede juntar los restos de otro.
+export function unstyled(page) {
+  let previous;
+  do {
+    previous = page;
+    page = page.replace(STYLED, '');
+  } while (page !== previous);
+  return page;
 }
 
 function rebuild(node, into) {
