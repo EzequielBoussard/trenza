@@ -240,17 +240,8 @@ function renderDeviceList(term = '') {
     return { shown: matches.length, total: visible.length };
   };
 
-  // Una sola parada del tabulador, como el diagrama: 70 equipos no se recorren de a uno.
-  list.addEventListener('keydown', (event) => {
-    const chips = [...list.querySelectorAll('.device-chip')];
-    const from = chips.indexOf(document.activeElement);
-    const to = { ArrowDown: from + 1, ArrowUp: from - 1, Home: 0, End: chips.length - 1 }[event.key];
-    if (from < 0 || !chips[to]) return;
-    event.preventDefault();
-    chips[from].tabIndex = -1;
-    chips[to].tabIndex = 0;
-    chips[to].focus();
-  });
+  // Como el diagrama: 70 equipos no se recorren de a uno con el tabulador.
+  walkWithArrows(list, '.device-chip');
 
   const announcer = filterAnnouncer();
   state.announcer = announcer;
@@ -288,6 +279,19 @@ function railTitle(key) {
 function labelGrip(key) {
   elements.railGrip.dataset.i18nLabel = key;
   elements.railGrip.setAttribute('aria-label', t(key));
+}
+
+// Una sola parada del tabulador para la lista entera: se recorre con las flechas, Inicio y Fin.
+function walkWithArrows(list, selector) {
+  list.addEventListener('keydown', (event) => {
+    const items = [...list.querySelectorAll(selector)];
+    const from = items.indexOf(document.activeElement);
+    const to = { ArrowDown: from + 1, ArrowUp: from - 1, Home: 0, End: items.length - 1 }[event.key];
+    if (from < 0 || !items[to]) return;
+    event.preventDefault();
+    for (const item of items) item.tabIndex = item === items[to] ? 0 : -1;
+    items[to].focus();
+  });
 }
 
 function markChips(id) {
@@ -642,9 +646,11 @@ function paintCapture(keep = false) {
     createElement('p', 'rail__hint rail__hint--keys', t('rail.multiselect')),
     announcer.region,
   );
-  // De toda la captura: sigue a la vista con un paquete elegido.
+  // De toda la captura: sigue a la vista con un paquete elegido. Va entre el filtro y la tabla,
+  // así que las conversaciones son una sola parada del tabulador.
   const summary = createElement('div', 'rail__summary');
   summary.append(...captureBreakdown(state.packets, { onConversation: (ends) => showConversation(ends, null, elements.rail) }));
+  walkWithArrows(summary, '[data-conversation]');
   elements.rail.append(summary);
 
   showPacketSelection(state.packetTable.getSelection(), null);
@@ -656,8 +662,12 @@ function showPacketSelection(selection, last) {
   const active = pair ? conversationKey(pair) : null;
   const conversation = { onConversation: showConversation, activeConversation: active };
   // En su lugar: el botón de la columna que se acaba de pulsar conserva el foco.
-  for (const button of elements.rail.querySelectorAll('[data-conversation]')) {
-    button.setAttribute('aria-pressed', String(conversationKey(button.dataset.conversation.split(' ')) === active));
+  const picks = [...elements.rail.querySelectorAll('[data-conversation]')];
+  const pressed = picks.find((button) => conversationKey(button.dataset.conversation.split(' ')) === active);
+  const stop = pressed ?? picks.find((button) => button === document.activeElement) ?? picks[0];
+  for (const button of picks) {
+    button.setAttribute('aria-pressed', String(button === pressed));
+    button.tabIndex = button === stop ? 0 : -1;
   }
 
   if (selection.length === 1 || (last && selection.length === 0)) {

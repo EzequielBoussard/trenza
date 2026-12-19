@@ -781,6 +781,18 @@ test('una conversación filtra la captura a ese par, desde el resumen o desde un
   await tab.open(`${site.url}/`);
   await tab.evaluate("document.querySelector('[data-example=capture]').click()");
   await tab.waitFor("document.querySelector('.packet-row') && document.querySelector('.pick-list__pick[data-conversation]')");
+  // Las de la columna quedan entre el filtro y la tabla: una sola parada, y se recorren con flechas.
+  const stops = await tab.evaluate("[...document.querySelectorAll('.rail [data-conversation]')].map((pick) => pick.tabIndex)");
+  assert.deepEqual(stops, [0, ...stops.slice(1).fill(-1)]);
+  assert.deepEqual(await tab.evaluate(`(() => {
+    const picks = [...document.querySelectorAll('.rail [data-conversation]')];
+    picks[0].focus();
+    picks[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    const moved = picks.indexOf(document.activeElement);
+    picks[1].click();
+    picks[1].click();
+    return [moved, picks.filter((pick) => pick.tabIndex === 0).map((pick) => picks.indexOf(pick))];
+  })()`), [1, [1]], 'apretarla y soltarla deja la parada en ella');
   const shown = (ends) => `(() => {
     const rows = [...document.querySelectorAll('.packet-row')];
     const ends = ${JSON.stringify(ends)};
