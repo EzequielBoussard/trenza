@@ -192,7 +192,7 @@ function arrow() {
   const node = createElement('span', 'connections__arrow');
   const glyph = createElement('span', null, '↔');
   glyph.setAttribute('aria-hidden', 'true');
-  node.append(glyph, createElement('span', 'visually-hidden', t('panel.connectedTo')));
+  node.append(glyph, spokenGap(`\u00a0${t('panel.connectedTo')}\u00a0`));
   return node;
 }
 
@@ -272,10 +272,12 @@ function connectionList(device, devicesById, picking) {
       createElement('span', 'connections__port', connection.port || t('panel.unnamedPort')),
       arrow(),
       peerName(devicesById.get(connection.peerId), picking),
-      createElement('span', 'connections__peer-port', connection.peerPort || ''),
     );
+    if (connection.peerPort) item.append(spokenGap());
+    item.append(createElement('span', 'connections__peer-port', connection.peerPort || ''));
     if (connection.length > 0) {
-      item.append(createElement('span', 'connections__length', t('panel.cableLength', { length: meters.format(connection.length) })));
+      const length = t('panel.cableLength', { length: meters.format(connection.length) });
+      item.append(spokenGap(), createElement('span', 'connections__length', length));
     }
     list.append(item);
   }

@@ -146,6 +146,13 @@ test('la red de ejemplo abre en /demo sin errores ni bloqueos de la política', 
   const cabled = await tab.evaluate("[...document.querySelectorAll('.connections__port')].map((port) => port.textContent)");
   assert.equal(cabled.length, 22);
   assert.deepEqual(cabled.slice(0, 3), ['FastEthernet0/1', 'FastEthernet0/2', 'FastEthernet0/3']);
+  // Lo que lee un lector de pantalla: puerto, vecino, su puerto y el cable, cada uno separado.
+  const spoken = await tab.evaluate(`(() => {
+    const item = document.querySelector('.connections__item').cloneNode(true);
+    item.querySelector('[aria-hidden]').remove();
+    return item.textContent;
+  })()`);
+  assert.match(spoken, /^FastEthernet0\/1\u00a0connected to\u00a0.+,\u00a0.+,\u00a0[\d.]+\u00a0m cable$/);
 
   // El diagrama es una sola parada: las flechas van de equipo en equipo y Enter elige.
   const keys = await tab.evaluate(`(() => {
