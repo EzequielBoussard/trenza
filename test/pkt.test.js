@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setLanguage } from '../src/i18n.js';
 import { decodePacketTracerFile } from '../src/pkt/decode.js';
 import { locationOf, printable, withoutIndentation, withoutUnread } from '../src/pkt/model.js';
+import { unstyled } from '../src/view/rich-text.js';
 import { buildLegacyFile, buildPackage } from './support/files.js';
 
 // Los mensajes que se comparan abajo son los del idioma por defecto.
@@ -94,4 +95,8 @@ test('los caracteres de control que guarda IOS se escriben como los muestra IOS'
 
   assert.equal(printable(banner), '<LINE>banner motd ^CSolo personal autorizado^C</LINE>');
   assert.equal(printable('a\tb\r\nc'), 'a\tb\r\nc', 'tocó un espacio en blanco que XML sí admite');
+});
+
+test('las instrucciones pierden estilos y atributos on..., también los que se arman al sacar otros', () => {
+  assert.equal(unstyled('<p class=x o onx="1"nclick="y">a</p><sty<style></style>le>p{}</style>'), '<p class=x>a</p>');
 });
