@@ -170,7 +170,6 @@ function renderDeviceList(term = '') {
   const search = createElement('input', 'rail__search');
   search.type = 'search';
   search.placeholder = t('rail.searchDevices');
-  search.setAttribute('aria-label', t('rail.searchDevices'));
   search.setAttribute('aria-keyshortcuts', '/');
   search.value = term;
   elements.rail.append(search);
@@ -630,7 +629,6 @@ function paintCapture(keep = false) {
   const search = createElement('input', 'rail__search');
   search.type = 'search';
   search.placeholder = t('rail.searchPackets');
-  search.setAttribute('aria-label', t('rail.searchPackets'));
   search.setAttribute('aria-keyshortcuts', '/');
   search.value = filter;
   search.addEventListener('input', () => {
