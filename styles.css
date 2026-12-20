@@ -1008,6 +1008,9 @@ html:not([data-loaded]) .workspace {
   cursor: pointer;
 }
 
+/* Hacia adentro: el grupo recorta lo que sale y el botón vecino tapa el resto. */
+.zoom__button:focus-visible { outline-offset: -2px; }
+
 /* 44 px: la franja que el diagrama deja libre para ellos crece con su alto. */
 @media (pointer: coarse) {
   .zoom__button {
@@ -1582,14 +1585,10 @@ body[data-dragging] .dropveil { display: grid; }
   font-weight: 500;
 }
 
-/* El foco se marca con el halo (ver :focus-visible). */
+/* El foco se marca con el halo (más abajo, después de lo elegido). */
 .node:focus { outline: none; }
-.node:focus-visible .node__halo {
-  stroke: var(--orange);
-  stroke-width: 3;
-}
-
-.node:focus-visible.is-dimmed { opacity: 1; }
+.node:focus-visible.is-dimmed,
+.topology.has-path .node:focus-visible { opacity: 1; }
 
 .tray__rule {
   stroke: var(--line);
@@ -1640,6 +1639,13 @@ body[data-dragging] .dropveil { display: grid; }
 .node.is-neighbour .node__halo {
   stroke: var(--neutral-pale);
   stroke-dasharray: 3 3;
+}
+
+/* Después de lo elegido y sus vecinos, y en otro color: sobre el equipo elegido también se ve. */
+.node:focus-visible .node__halo {
+  stroke: var(--text-strong);
+  stroke-width: 3;
+  stroke-dasharray: none;
 }
 
 .node.is-dimmed { opacity: 0.22; }

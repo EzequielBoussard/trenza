@@ -165,6 +165,15 @@ test('la red de ejemplo abre en /demo sin errores ni bloqueos de la política', 
     return [next !== first && next.matches('.node'), document.querySelector('.panel-head__title').textContent === next.getAttribute('aria-label').split(',')[0]];
   })()`);
   assert.deepEqual(keys, [true, true]);
+  // El foco se ve también sobre el equipo elegido: el halo cambia al recibirlo.
+  const halo = await tab.evaluate(`(() => {
+    const node = document.activeElement;
+    const stroke = () => getComputedStyle(node.querySelector('.node__halo')).stroke;
+    const focused = stroke();
+    node.blur();
+    return [node.matches('.is-selected'), focused !== stroke()];
+  })()`);
+  assert.deepEqual(halo, [true, true]);
 
   // Un aviso marcado no pasa al archivo siguiente: ahí Escape no tiene nada que decir.
   await tab.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), document.querySelector('.review__show').click()");
