@@ -6,7 +6,7 @@ Visor web de sólo lectura para archivos `.pkt`, `.pka` y `.pkz` de Cisco Packet
 
 **Demo:** [trenza.pages.dev/demo](https://trenza.pages.dev/demo) abre una red de ejemplo de 71 equipos.
 
-![Parte de la red de ejemplo en Trenza](showcase/preview-dark.webp)
+![Parte de la red de ejemplo en Trenza: el módem, el servidor, el router, 2 switches y los equipos IoT conectados a uno de ellos, con sus nombres y direcciones](showcase/preview-dark.webp)
 
 ## Qué hace
 

@@ -35,7 +35,7 @@ const DICTIONARIES = {
     'intro.exampleCapture': 'Example capture',
     'intro.hint': 'You can also drag the file onto the page.',
     'intro.drop': 'Drop the file to open it',
-    'intro.shotAlt': 'Part of the example network: a router, a server, 2 camera switches and the IP cameras connected to them, each with its name and address.',
+    'intro.shotAlt': 'Part of the example network: the modem, the server, the router, 2 switches and the IoT devices connected to one of them, with their names and addresses.',
     'intro.shotCaption': 'The example is a supermarket network from a 2021 course: 71 devices, with IP cameras and Wi-Fi.',
 
     'about.pktTerm': '.pkt and .pka',
@@ -434,7 +434,7 @@ const DICTIONARIES = {
     'intro.exampleCapture': 'Captura de ejemplo',
     'intro.hint': 'También podés arrastrar el archivo a la página.',
     'intro.drop': 'Soltá el archivo para abrirlo',
-    'intro.shotAlt': 'Parte de la red de ejemplo: un router, un servidor, 2 switches de cámaras y las cámaras IP conectadas a ellos, cada una con su nombre y su dirección.',
+    'intro.shotAlt': 'Parte de la red de ejemplo: el módem, el servidor, el router, 2 switches y los equipos IoT conectados a uno de ellos, con sus nombres y direcciones.',
     'intro.shotCaption': 'El ejemplo es la red de un supermercado, de un curso de 2021: 71 equipos, con cámaras IP y Wi-Fi.',
 
     'about.pktTerm': '.pkt y .pka',

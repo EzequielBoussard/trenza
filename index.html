@@ -18,8 +18,9 @@
 <meta property="og:image" content="https://trenza.pages.dev/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Trenza · network topology and capture viewer">
+<meta property="og:image:alt" content="Trenza, network topology and capture viewer for .pkt and .pcap files, next to part of a network diagram: a server, a router, 2 switches and IoT devices, with their names and addresses.">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="Trenza, network topology and capture viewer for .pkt and .pcap files, next to part of a network diagram: a server, a router, 2 switches and IoT devices, with their names and addresses.">
 
 <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -171,8 +172,8 @@
       </div>
 
       <div class="dialog__preview" data-preview-panel>
-        <span class="field__label" data-i18n="export.preview">Preview</span>
-        <div class="preview" data-preview-frame>
+        <span class="field__label" id="export-preview-label" aria-hidden="true" data-i18n="export.preview">Preview</span>
+        <div class="preview" data-preview-frame role="img" aria-labelledby="export-preview-label">
           <div class="lens" data-preview-lens hidden aria-hidden="true">
             <canvas class="lens__canvas" data-preview-lens-canvas></canvas>
           </div>
@@ -216,11 +217,11 @@
           <img class="intro__image intro__image--dark" src="/showcase/preview-dark.webp"
             srcset="/showcase/preview-dark-720.webp 720w, /showcase/preview-dark-1080.webp 1080w, /showcase/preview-dark.webp 1440w"
             sizes="(max-width: 62rem) calc(100vw - 2rem), 44rem"
-            width="1440" height="810" loading="lazy" decoding="async" alt="Part of the example network: a router, a server, 2 camera switches and the IP cameras connected to them, each with its name and address." data-i18n-alt="intro.shotAlt">
+            width="1440" height="810" loading="lazy" decoding="async" alt="Part of the example network: the modem, the server, the router, 2 switches and the IoT devices connected to one of them, with their names and addresses." data-i18n-alt="intro.shotAlt">
           <img class="intro__image intro__image--light" src="/showcase/preview-light.webp"
             srcset="/showcase/preview-light-720.webp 720w, /showcase/preview-light-1080.webp 1080w, /showcase/preview-light.webp 1440w"
             sizes="(max-width: 62rem) calc(100vw - 2rem), 44rem"
-            width="1440" height="810" loading="lazy" decoding="async" alt="Part of the example network: a router, a server, 2 camera switches and the IP cameras connected to them, each with its name and address." data-i18n-alt="intro.shotAlt">
+            width="1440" height="810" loading="lazy" decoding="async" alt="Part of the example network: the modem, the server, the router, 2 switches and the IoT devices connected to one of them, with their names and addresses." data-i18n-alt="intro.shotAlt">
         </a>
         <figcaption class="intro__caption" data-i18n="intro.shotCaption">The example is a supermarket network from a 2021 course: 71 devices, with IP cameras and Wi-Fi.</figcaption>
       </figure>
