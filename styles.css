@@ -1709,8 +1709,12 @@ body[data-dragging] .dropveil { display: grid; }
 }
 
 button:is(.key__row, .pick-list__pick) { cursor: pointer; }
-button:is(.key__row, .pick-list__pick):hover { background: var(--raised); }
 :is(.key__row, .pick-list__pick)[aria-pressed='true'] { border-color: var(--line); background: var(--raised); }
+
+/* Con el dedo no: la última fila tocada queda con el fondo de las apretadas. */
+@media (hover: hover) {
+  button:is(.key__row, .pick-list__pick):hover { background: var(--raised); }
+}
 
 @media (pointer: coarse) {
   .key__row,
@@ -1777,7 +1781,9 @@ button:is(.key__row, .pick-list__pick):hover { background: var(--raised); }
   cursor: pointer;
 }
 
-.activity__toggle > summary:hover { color: var(--text); }
+@media (hover: hover) {
+  .activity__toggle > summary:hover { color: var(--text); }
+}
 
 @media (pointer: coarse) {
   .activity__toggle > summary { padding: 0.75rem 0; }
@@ -1976,7 +1982,9 @@ button:is(.key__row, .pick-list__pick):hover { background: var(--raised); }
   cursor: pointer;
 }
 
-.connections__peer--pick:hover { text-decoration-color: var(--orange); }
+@media (hover: hover) {
+  .connections__peer--pick:hover { text-decoration-color: var(--orange); }
+}
 
 @media (pointer: coarse) {
   .connections__peer--pick { min-width: 2.75rem; min-height: 2.75rem; }

@@ -665,6 +665,17 @@ test('en un teléfono un dedo desplaza la página aunque esté sobre el diagrama
   await tab.evaluate("document.querySelector('.rail__expand').click()");
   assert.equal(await tab.evaluate("getComputedStyle(document.querySelector('.device-list')).display"), 'block');
 
+  // Tocar 2 veces una fila la suelta, y el fondo se va con ella aunque el dedo haya quedado encima.
+  const look = "(() => { const own = document.querySelector('[data-category=switch]'); return [own.getAttribute('aria-pressed'), getComputedStyle(own).backgroundColor === 'rgba(0, 0, 0, 0)']; })()";
+  for (const expected of [['true', false], ['false', true]]) {
+    const at = await tab.evaluate("(() => { const own = document.querySelector('[data-category=switch]'); own.scrollIntoView({ block: 'center' }); const b = own.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()");
+    await stillPage(tab);
+    await tab.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    await tab.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await tab.waitFor(`document.querySelector('[data-category=switch]').getAttribute('aria-pressed') === '${expected[0]}'`);
+    assert.deepEqual(await tab.evaluate(look), expected);
+  }
+
   // Sin mouse no se ofrece arrastrar, y exportar no levanta el teclado con el nombre.
   assert.equal(await tab.evaluate("getComputedStyle(document.querySelector('.intro__hint')).display"), 'none');
   await tab.evaluate("document.querySelector('[data-export]').click()");
