@@ -60,22 +60,6 @@ export function readInterfaces(configLines) {
   return interfaces;
 }
 
-// "10,20,30-32"
-function expandVlanList(list) {
-  if (!list) return [];
-
-  const ids = [];
-  for (const part of list.split(',')) {
-    const range = part.match(/^(\d+)-(\d+)$/);
-    if (range) {
-      for (let id = Number(range[1]); id <= Number(range[2]); id++) ids.push(String(id));
-    } else if (/^\d+$/.test(part)) {
-      ids.push(part);
-    }
-  }
-  return ids;
-}
-
 // Existen en todo switch; sólo se muestran si algún puerto las usa.
 const DEFAULT_VLANS = new Set(['1', '1002', '1003', '1004', '1005']);
 
@@ -123,17 +107,20 @@ export function readVlans(configLines, interfaces, declared = []) {
       define(entry.dot1q).routed.push(entry.name);
       named.add(entry.dot1q);
     }
-    for (const id of expandVlanList(entry.trunk)) {
-      define(id).trunks.push(entry.name);
-      named.add(id);
+    for (const id of entry.trunk?.split(',') ?? []) {
+      if (/^\d+$/.test(id)) named.add(define(id).id);
     }
   }
 
-  // Los trunks sin lista se resuelven al final, cuando ya se conocen todas las VLAN.
+  // Al final, cuando ya se conocen todas las VLAN: un trunk sin lista las lleva todas, y uno con un rango
+  // como 2-1005, sólo las que existen.
+  const factory = define('1');
   for (const entry of interfaces) {
-    if (!entry.trunkAll) continue;
+    if (!entry.trunk && !entry.trunkAll) continue;
+    const allowed = entry.trunk?.split(',').map((part) => part.split('-').map(Number));
     for (const vlan of vlans.values()) {
-      if (!vlan.trunks.includes(entry.name)) vlan.trunks.push(entry.name);
+      const id = Number(vlan.id);
+      if (!allowed || allowed.some(([first, last = first]) => id >= first && id <= last)) vlan.trunks.push(entry.name);
     }
   }
 
@@ -141,9 +128,7 @@ export function readVlans(configLines, interfaces, declared = []) {
     .filter((vlan) => !DEFAULT_VLANS.has(vlan.id) || named.has(vlan.id))
     .sort((a, b) => Number(a.id) - Number(b.id));
   // Un tronco en un switch sin más VLAN que las de fábrica lleva la 1: sin ella no se vería que es tronco.
-  const trunks = interfaces.filter((entry) => entry.trunkAll).map((entry) => entry.name);
-  if (shown.length === 0 && trunks.length > 0) return [{ ...define('1'), trunks }];
-  return shown;
+  return shown.length === 0 && factory.trunks.length > 0 ? [factory] : shown;
 }
 
 // Sólo rutas estáticas: las aprendidas no están en la configuración.

@@ -32,7 +32,7 @@ interface FastEthernet0/2
 interface GigabitEthernet0/1
  switchport mode trunk
  switchport trunk allowed vlan 10,20
- switchport trunk allowed vlan add 30-32
+ switchport trunk allowed vlan add 30,31-33
 !
 interface Vlan10
  ip address 192.168.10.2 255.255.255.0
@@ -95,6 +95,29 @@ test('un tronco sin lista de permitidas lleva todas las VLAN', () => {
     'el tronco no alcanzó a una VLAN en la que no hay ningún puerto de acceso');
 });
 
+test('un tronco con lista de permitidas lleva sólo las VLAN de la lista', () => {
+  const config = [
+    '!', 'interface FastEthernet0/1', ' switchport access vlan 30',
+    '!', 'interface FastEthernet0/3', ' switchport trunk allowed vlan 10,20', ' switchport mode trunk', '!',
+  ];
+  const vlans = readVlans(config, readInterfaces(config));
+
+  assert.deepEqual(vlans.map((vlan) => [vlan.id, vlan.trunks]), [['10', ['FastEthernet0/3']], ['20', ['FastEthernet0/3']], ['30', []]]);
+});
+
+test('un rango de VLAN permitidas alcanza a las que hay en el switch, sin crear las que faltan', () => {
+  const read = (range, ...declared) => {
+    const config = ['interface FastEthernet0/1', ` switchport trunk allowed vlan ${range}`, ' switchport mode trunk', '!'];
+    return readVlans(config, readInterfaces(config), declared).map((vlan) => [vlan.id, vlan.trunks]);
+  };
+  const factory = [{ id: '1', name: 'default' }, { id: '1002', name: 'fddi-default' }];
+  const sales = { id: '10', name: 'Ventas' };
+
+  assert.deepEqual(read('2-1005', ...factory, sales), [['10', ['FastEthernet0/1']]]);
+  assert.deepEqual(read('20-1005', ...factory, sales), [['10', []]]);
+  assert.deepEqual(read('1-1005', ...factory), [['1', ['FastEthernet0/1']]], 'sin otras VLAN, el tronco se ve en la 1');
+});
+
 test('una VLAN de fábrica se muestra si algún puerto la nombra', () => {
   const config = ['!', 'interface FastEthernet0/1', ' switchport access vlan 1', '!'];
   const vlans = readVlans(config, readInterfaces(config), [{ id: '1', name: 'default' }]);
@@ -111,10 +134,9 @@ test('cruza los bloques de VLAN con los puertos que las llevan', () => {
   assert.deepEqual(byId.get('20').ports, ['FastEthernet0/2']);
   assert.deepEqual(byId.get('10').trunks, ['GigabitEthernet0/1']);
 
-  // El rango del tronco se expande, y una VLAN que sólo aparece ahí existe igual.
-  assert.deepEqual(vlans.map((vlan) => vlan.id), ['10', '20', '30', '31', '32']);
-  assert.equal(byId.get('31').name, '', 'una VLAN sin bloque propio no tiene nombre');
-  assert.deepEqual(byId.get('31').ports, [], 'ningún puerto de acceso en una VLAN de tronco');
+  assert.deepEqual(vlans.map((vlan) => vlan.id), ['10', '20', '30']);
+  assert.equal(byId.get('30').name, '', 'una VLAN sin bloque propio no tiene nombre');
+  assert.deepEqual(byId.get('30').ports, [], 'ningún puerto de acceso en una VLAN de tronco');
 });
 
 test('un puerto de acceso sin dirección igual cuenta para su VLAN', () => {
