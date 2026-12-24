@@ -73,11 +73,6 @@ const EXPORT_RESOLUTIONS = {
 
 export const DEFAULT_RESOLUTION = 'fullhd';
 
-export const SIZE_LABELS = Object.fromEntries([
-  ...Object.entries(EXPORT_RESOLUTIONS).map(([name, size]) => [name, `${size.width} × ${size.height}`]),
-  ...Object.entries({ a4: 'A4', letter: 'Carta', a3: 'A3' }),
-]);
-
 // En puntos, apaisadas.
 const PAPER_SIZES = {
   a4: { width: 842, height: 595 },
@@ -86,6 +81,13 @@ const PAPER_SIZES = {
 };
 
 export const DEFAULT_PAPER = 'a4';
+
+export function sizeLabel(choice) {
+  if (choice === 'letter') return t('export.letter');
+  if (choice in PAPER_SIZES) return choice.toUpperCase();
+  const { width, height } = EXPORT_RESOLUTIONS[choice];
+  return `${width} × ${height}`;
+}
 
 // El PDF lleva el diagrama como imagen; con menos resolución el texto se ve blando al ampliar.
 const PRINT_DPI = 300;
@@ -741,7 +743,7 @@ async function createNetworkExport(model, request) {
 export async function exportNetwork(model, options) {
   const result = await createNetworkExport(model, options);
   download(result.blob, result.fileName);
-  return { ...result, bytes: result.blob.size };
+  return result;
 }
 
 export const canCopyImage = () => Boolean(globalThis.ClipboardItem && navigator.clipboard?.write);
@@ -751,6 +753,5 @@ export const canCopyImage = () => Boolean(globalThis.ClipboardItem && navigator.
 export async function copyNetworkImage(model, options) {
   const making = createNetworkExport(model, { ...options, format: 'png' });
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': making.then((result) => result.blob) })]);
-  const result = await making;
-  return { ...result, bytes: result.blob.size };
+  return making;
 }

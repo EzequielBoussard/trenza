@@ -1,5 +1,5 @@
 import { countOf, t } from '../i18n.js';
-import { SIZE_LABELS, VECTOR_FORMATS, renderNetworkPreview } from './export.js';
+import { VECTOR_FORMATS, renderNetworkPreview, sizeLabel } from './export.js';
 
 // Al doble de lo que ocupa en pantalla, para pantallas densas.
 const PREVIEW_WIDTH = 1800;
@@ -31,7 +31,7 @@ export function createExportPreview({ frame, note, lens, lensCanvas }) {
       const measure = VECTOR_FORMATS.includes(request.format)
         ? `${Math.round(result.width)} × ${Math.round(result.height)}`
         : `${result.width} × ${result.height} px`;
-      const paper = request.format === 'pdf' && SIZE_LABELS[request.size];
+      const paper = request.format === 'pdf' && request.size !== 'fit' && sizeLabel(request.size);
       const crowded = VECTOR_FORMATS.includes(request.format) ? 'export.previewCrowded' : 'export.previewCrowdedRaster';
       const touching = result.crowded > 0 ? t(crowded, { crowded: countOf('labels', result.crowded) }) : '';
 

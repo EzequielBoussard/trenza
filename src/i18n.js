@@ -306,8 +306,9 @@ const DICTIONARIES = {
     'export.scopeSelection': 'Only the selection ({count})',
     'export.csvNote': 'CSV opens in any spreadsheet: one row per packet, with its addresses, protocol and description.',
     'export.pcapNote': 'Classic pcap: it opens in Wireshark or tcpdump and keeps the original bytes of each packet.',
-    'export.inventoryNote': 'One row per address of each device: name, type, model, interface, address, mask, gateway, state and location. It opens in any spreadsheet.',
+    'export.inventoryNote': 'One row per address of each device: name, type, model, interface, address, mask, gateway, status and location. It opens in any spreadsheet.',
     'export.fit': 'Fit to the diagram',
+    'export.letter': 'Letter',
     'export.caption': '{devices} · {links}',
 
     'csv.timestamp': 'Timestamp',
@@ -709,6 +710,7 @@ const DICTIONARIES = {
     'export.pcapNote': 'Pcap clásico: se abre con Wireshark o tcpdump y conserva los bytes originales de cada paquete.',
     'export.inventoryNote': 'Una fila por dirección de cada equipo: nombre, tipo, modelo, interfaz, dirección, máscara, puerta de enlace, estado y ubicación. Se abre en cualquier planilla.',
     'export.fit': 'Ajustar al diagrama',
+    'export.letter': 'Carta',
     'export.caption': '{devices} · {links}',
 
     'csv.timestamp': 'Marca de tiempo',

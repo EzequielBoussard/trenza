@@ -7,7 +7,6 @@ import { createExportPreview } from './export-preview.js';
 import {
   DEFAULT_PAPER,
   DEFAULT_RESOLUTION,
-  SIZE_LABELS,
   VECTOR_FORMATS,
   canCopyImage,
   cleanExportName,
@@ -15,6 +14,7 @@ import {
   exportNetwork,
   inventoryCsv,
   offeredSizes,
+  sizeLabel,
   suggestExportName,
 } from './export.js';
 
@@ -65,7 +65,7 @@ function updateSizeOptions(elements, state) {
   select.replaceChildren(...offered.map((name) => {
     const option = document.createElement('option');
     option.value = name;
-    option.textContent = name === 'fit' ? t('export.fit') : SIZE_LABELS[name];
+    option.textContent = name === 'fit' ? t('export.fit') : sizeLabel(name);
     return option;
   }));
 
@@ -130,6 +130,9 @@ function labelDialog(dialog, capture) {
   }
 }
 
+// Nunca 0: una captura de 2 paquetes pesa menos de medio kB.
+const kilobytes = (bytes) => Math.max(1, Math.round(bytes / 1024));
+
 function exportCapture(state, setStatus, { name, format, scope, language }) {
   const packets = scope === 'selection' && state.packetSelection.length > 0
     ? state.packetTable.getSelection()
@@ -146,7 +149,7 @@ function exportCapture(state, setStatus, { name, format, scope, language }) {
   setStatus('status.exportedData', {
     file: fileName,
     packets: { key: 'unit.packets', values: { count: written } },
-    size: Math.round(blob.size / 1024),
+    size: kilobytes(blob.size),
   }, 'ok');
 }
 
@@ -157,7 +160,7 @@ function exportInventory(state, setStatus, { name, language }) {
   setStatus('status.exportedInventory', {
     file: fileName,
     devices: { key: 'unit.devices', values: { count: devices } },
-    size: Math.max(1, Math.round(blob.size / 1024)),
+    size: kilobytes(blob.size),
   }, 'ok');
 }
 
@@ -180,8 +183,8 @@ async function exportDiagram(state, setStatus, request) {
       file: result.fileName,
       width: result.width,
       height: result.height,
-      paper: SIZE_LABELS[result.paper],
-      size: Math.round(result.bytes / 1024),
+      paper: result.paper && sizeLabel(result.paper),
+      size: kilobytes(result.blob.size),
       crowded: { key: 'unit.labels', values: { count: result.crowded } },
     }, 'ok');
   } catch (error) {

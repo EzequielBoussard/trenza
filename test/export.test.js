@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanExportName, inventoryCsv, suggestExportName } from '../src/view/export.js';
+import { withLanguage } from '../src/i18n.js';
+import { cleanExportName, inventoryCsv, sizeLabel, suggestExportName } from '../src/view/export.js';
 import {
   LABEL_TYPE,
   LAYOUT_STRETCH,
@@ -154,6 +155,11 @@ test('el nombre escrito a mano no rompe el archivo ni repite la extensión', () 
   assert.equal(cleanExportName('  red: piso 2/oficina.PNG ', 'red.pkt'), 'red- piso 2-oficina');
   assert.equal(cleanExportName('diagrama.v2', 'red.pkt'), 'diagrama.v2');
   assert.equal(cleanExportName('   ', 'Mi red.pkt'), 'Mi red');
+});
+
+test('la hoja Carta se nombra en el idioma de la interfaz', () => {
+  assert.deepEqual(['a4', 'letter', 'uhd'].map(sizeLabel), ['A4', 'Letter', '3840 × 2160']);
+  assert.equal(withLanguage('es', () => sizeLabel('letter')), 'Carta');
 });
 
 test('el inventario tiene un renglón por dirección, en el orden de la lista', async () => {
