@@ -358,6 +358,55 @@ test('un archivo que no abre vuelve a la portada con el aviso', { skip, timeout:
   await tab.close();
 });
 
+// Con la red lenta el ejemplo llega cuando ya se eligió otra cosa. `arrive` y `fail` lo hacen llegar.
+const HOLD_FETCH = `(() => {
+  const real = window.fetch;
+  window.fetch = (...request) => new Promise((resolve, reject) => {
+    window.arrive = () => real(...request).then(resolve);
+    window.fail = () => reject(new TypeError('Failed to fetch'));
+  });
+})()`;
+
+test('un ejemplo que llega tarde no tapa ni cierra el archivo abierto después, y si se cerró no abre nada', { skip, timeout: 60000 }, async () => {
+  const tab = await browser.tab();
+  const own = saveFile('propio.pkt', buildLegacyFile(LAB));
+  const shown = "[document.querySelector('[data-file-name]').textContent, document.querySelectorAll('svg.topology .node').length, location.pathname].join(' ')";
+  const askForExample = async () => {
+    await tab.open(`${site.url}/`);
+    await tab.evaluate(HOLD_FETCH);
+    await tab.evaluate("document.querySelector('button[data-example=network]').click()");
+  };
+
+  for (const outcome of ['arrive', 'fail']) {
+    await askForExample();
+    await tab.chooseFile('[data-file-input]', own);
+    await tab.waitFor("document.querySelector('[role=status]').dataset.tone === 'ok'");
+    const before = await tab.evaluate(shown);
+    assert.match(before, /^propio\.pkt \d+ \/$/);
+    await tab.evaluate(`window.${outcome}(); new Promise((done) => setTimeout(done, 700))`);
+    assert.equal(await tab.evaluate(shown), before, outcome);
+  }
+
+  await askForExample();
+  await tab.evaluate("document.querySelector('[data-home]').click()");
+  await tab.evaluate('window.arrive(); new Promise((done) => setTimeout(done, 700))');
+  assert.equal(await tab.evaluate(shown), ' 0 /');
+  assert.equal(await tab.evaluate("document.documentElement.hasAttribute('data-loaded')"), false);
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
+test('una carpeta o un archivo que ya no está se avisa: el navegador no lo puede leer', { skip, timeout: 60000 }, async () => {
+  const tab = await browser.tab();
+  await tab.open(`${site.url}/`);
+  await tab.evaluate("File.prototype.arrayBuffer = () => Promise.reject(new DOMException('gone', 'NotFoundError'))");
+  await tab.chooseFile('[data-file-input]', saveFile('lab.pkt', buildLegacyFile(LAB)));
+  await tab.waitFor("document.querySelector('[role=status]').dataset.tone === 'error'");
+  assert.match(await tab.evaluate("document.querySelector('[role=status]').textContent"), /^lab\.pkt: The browser could not read the file/);
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
 test('el botón del tema cambia lo que se ve, aunque otra pestaña haya guardado otro o no se pueda guardar', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab({ storage: { 'trenza.theme': 'dark' } });
   await tab.open(`${site.url}/`);

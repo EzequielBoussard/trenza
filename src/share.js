@@ -26,7 +26,7 @@ export async function readSourceFromLocation() {
 
   return {
     name: fileNameFrom(url),
-    bytes: new Uint8Array(await response.arrayBuffer()),
+    bytes: await response.arrayBuffer(),
   };
 }
 

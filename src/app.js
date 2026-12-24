@@ -139,6 +139,20 @@ function labelExport(key) {
   text.textContent = t(key);
 }
 
+// Abrir, cerrar y comparar toman turno, y lo que termina con otro turno en curso se descarta: si no, un
+// ejemplo que todavía baja taparía el archivo recién elegido.
+let turn = 0;
+
+function takeTurn() {
+  const own = ++turn;
+  return () => own !== turn;
+}
+
+// Una carpeta, o un archivo que se movió, falla con un error distinto en cada navegador.
+function readFile(file) {
+  return file.arrayBuffer().catch(() => { throw new Error(t('error.unreadable')); });
+}
+
 function looksLikeCapture(name, bytes) {
   if (/\.(pcap|pcapng|cap)$/i.test(name)) return true;
   if (bytes.length < 4) return false;
@@ -537,17 +551,20 @@ function changeOf(id) {
 }
 
 async function compareFile(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (looksLikeCapture(file.name, bytes)) {
-    setStatus('error.compareCapture', null, 'error');
-    return;
-  }
-  await showReading(bytes);
+  const late = takeTurn();
   try {
+    const bytes = new Uint8Array(await readFile(file));
+    if (late()) return;
+    if (looksLikeCapture(file.name, bytes)) {
+      setStatus('error.compareCapture', null, 'error');
+      return;
+    }
+    await showReading(bytes);
     const decoded = await decodePacketTracerFile(bytes);
+    if (late()) return;
     compareWith(buildNetworkModel(new TextDecoder().decode(decoded.xml)), { file: file.name });
   } catch (error) {
-    setStatus('status.compareFailed', { reason: error.message }, 'error');
+    if (!late()) setStatus('status.compareFailed', { reason: error.message }, 'error');
   }
 }
 
@@ -583,12 +600,14 @@ function translateNetwork() {
   refreshPanel();
 }
 
-async function showNetwork(bytes) {
+async function showNetwork(bytes, late) {
   // El reparto mide los nombres: con la tipografía todavía en camino habría que repartir 2 veces.
   const fonts = labelFontsReady();
   const decoded = await decodePacketTracerFile(bytes);
+  if (late()) return;
   const model = buildNetworkModel(new TextDecoder().decode(decoded.xml));
   await fonts;
+  if (late()) return;
 
   state.kind = 'network';
   document.body.dataset.view = 'network';
@@ -724,26 +743,32 @@ function showCapture(bytes) {
   setStatus('status.capture', values, 'ok');
 }
 
-async function open(name, bytes, { example = false } = {}) {
-  const trigger = document.activeElement;
-  state.file = { name, bytes };
-  state.example = example;
-  forgetFile();
-  elements.fileName.textContent = name;
-  refreshTitle();
-  document.documentElement.dataset.loaded = 'true';
-  rescueFocus(trigger, elements.fileName);
-  await showReading(bytes);
-
+// `source` es el contenido o la promesa de tenerlo: un archivo que se lee, un ejemplo que baja.
+async function open(name, source, { example = false } = {}) {
+  const late = takeTurn();
   try {
+    const bytes = new Uint8Array(await source);
+    if (late()) return;
+    const trigger = document.activeElement;
+    state.file = { name, bytes };
+    state.example = example;
+    forgetFile();
+    elements.fileName.textContent = name;
+    refreshTitle();
+    document.documentElement.dataset.loaded = 'true';
+    rescueFocus(trigger, elements.fileName);
+    await showReading(bytes);
+    if (late()) return;
+
     if (looksLikeCapture(name, bytes)) {
       showCapture(bytes);
     } else {
       // Sólo el .pkt necesita DecompressionStream; las capturas abren igual.
       if (typeof DecompressionStream !== 'function') throw new Error(t('error.oldBrowser'));
-      await showNetwork(bytes);
+      await showNetwork(bytes, late);
     }
   } catch (error) {
+    if (late()) return;
     // El nombre va en el aviso: la portada no lo muestra en la cabecera.
     showFailure(`${name}: ${error.message}`);
   }
@@ -769,9 +794,8 @@ function showFailure(message) {
 
 // Un archivo propio no tiene dirección: si quedara /demo, recargar abriría el ejemplo.
 async function openFile(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
   go('/');
-  await open(file.name, bytes);
+  await open(file.name, readFile(file));
 }
 
 // Un selector aparte: el de abrir reemplazaría la red que se está mirando.
@@ -863,15 +887,12 @@ async function openExample(kind = 'network') {
   // En /demo el guion de la cabecera ya pidió la red, en paralelo con los módulos.
   const early = kind === 'network' ? window.pendingExample : null;
   window.pendingExample = null;
-  try {
-    const response = await (early ?? fetch(path));
+  const bytes = (early ?? fetch(path)).then((response) => {
     if (!response.ok) throw new Error(t('error.httpStatus', { status: response.status }));
-    await open(path.split('/').pop(), new Uint8Array(await response.arrayBuffer()), { example: true });
-  } catch (error) {
-    showFailure(error.message);
-  } finally {
-    delete button.dataset.busy;
-  }
+    return response.arrayBuffer();
+  });
+  await open(path.split('/').pop(), bytes, { example: true });
+  delete button.dataset.busy;
 }
 
 // El idioma cambia con un fundido corto; el tema nuevo se abre en círculo desde `origin`. Sin
@@ -1034,6 +1055,7 @@ function forgetFile() {
 }
 
 function closeFile() {
+  takeTurn();
   const trigger = document.activeElement;
   state.file = null;
   forgetFile();
@@ -1116,16 +1138,16 @@ async function start() {
 
   // Con /demo o ?src= las letras del diagrama bajan junto con el archivo y no después.
   if (document.documentElement.dataset.loaded) labelFontsReady();
-  let source = null;
+  const late = takeTurn();
   try {
     // Con /demo o ?src= el archivo todavía está bajando: sin esto la barra diría "Ningún archivo abierto".
     if (document.documentElement.dataset.loaded) setStatus('status.reading', null, 'busy');
-    source = await readSourceFromLocation();
-    if (source) await open(source.name, source.bytes);
+    const source = await readSourceFromLocation();
+    if (source && !late()) await open(source.name, source.bytes);
     if (!source && DEMO_PATH.test(location.pathname)) await openExample();
     selectFromHash();
   } catch (error) {
-    setStatus('status.linkFailed', { reason: error.message }, 'error');
+    if (!late()) setStatus('status.linkFailed', { reason: error.message }, 'error');
   }
   // El guion de la cabecera ya mostró el visor; si no se abrió nada, vuelve la portada.
   if (!state.file) {

@@ -330,6 +330,7 @@ const DICTIONARIES = {
     'error.insecureUrl': 'Only https addresses are accepted in the src parameter',
     'error.httpStatus': 'The server returned {status} for the file',
     'error.compareCapture': 'Only networks can be compared: pick a .pkt, .pka or .pkz.',
+    'error.unreadable': 'The browser could not read the file: it may be a folder, or it was moved',
     'error.unreachable': 'The server did not answer, or it does not let other sites read the file (CORS)',
 
     'packet.truncated': 'Truncated packet: only the first layers were read',
@@ -727,6 +728,7 @@ const DICTIONARIES = {
     'error.insecureUrl': 'Sólo se aceptan direcciones https en el parámetro src',
     'error.httpStatus': 'El servidor respondió {status} al pedir el archivo',
     'error.compareCapture': 'Sólo se comparan redes: elegí un .pkt, .pka o .pkz.',
+    'error.unreadable': 'El navegador no pudo leer el archivo: puede ser una carpeta, o se movió',
     'error.unreachable': 'El servidor no respondió, o no deja que otros sitios lean el archivo (CORS)',
 
     'packet.truncated': 'Paquete truncado: sólo se leyeron las capas iniciales',
