@@ -227,12 +227,15 @@ export class PacketTableView {
   sorted(packets) {
     const { of, text } = COLUMNS[this.sort.column];
     const direction = this.sort.descending ? -1 : 1;
-    const compare = text
-      ? ((a, b) => this.collator.compare(String(of(a) ?? ''), String(of(b) ?? '')))
-      : ((a, b) => of(a) - of(b));
-
-    // Copia: sort ordena en el lugar y se perdería el orden de la captura.
-    return [...packets].sort((a, b) => compare(a, b) * direction);
+    let keys = packets.map(of);
+    if (text) {
+      // Comparar texto según el idioma es caro y los valores se repiten: se ordena 1 de cada uno.
+      const ranks = new Map([...new Set(keys)].sort(this.collator.compare).map((value, rank) => [value, rank]));
+      keys = keys.map((value) => ranks.get(value));
+    }
+    return packets.map((_, index) => index)
+      .sort((a, b) => (keys[a] - keys[b]) * direction)
+      .map((index) => packets[index]);
   }
 
   draw() {
@@ -414,7 +417,8 @@ export function renderPacketInspector(container, packet, { onConversation, origi
     header.append(button);
   }
 
-  const block = createElement('pre', 'code-block code-block--bytes', toHexDump(packet.bytes));
+  // Los bytes los escribe fitHexDumps, que sabe cuántos entran por renglón.
+  const block = createElement('pre', 'code-block code-block--bytes');
   dumpBytes.set(block, packet.bytes);
   container.replaceChildren(
     header,

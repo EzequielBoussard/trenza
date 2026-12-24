@@ -887,8 +887,11 @@ export class TopologyView {
   }
 
   setTabStop(id) {
-    if (!this.nodes || !this.nodes.has(id)) return;
-    for (const [own, node] of this.nodes) node.setAttribute('tabindex', own === id ? '0' : '-1');
+    const node = this.nodes.get(id);
+    if (!node) return;
+    this.tabStop?.setAttribute('tabindex', '-1');
+    this.tabStop = node;
+    node.setAttribute('tabindex', '0');
   }
 
   moveFocus(from, step) {
@@ -978,6 +981,7 @@ export class TopologyView {
   // El camino entre 2 equipos: se apaga todo lo demás y la vista lo encuadra entero. Con null
   // el diagrama vuelve como estaba.
   showPath(ids) {
+    if (!ids && !this.path) return;
     this.path = ids;
     this.paintPath();
     if (ids) this.frameIds(ids);

@@ -87,6 +87,8 @@ const state = {
   model: null,
   variant: null,
   devicesById: new Map(),
+  // Los equipos en el orden de la lista, que se calcula una vez por archivo.
+  ordered: [],
   vlanMembers: new Map(),
   review: [],
   comparison: null,
@@ -241,11 +243,11 @@ function renderDeviceList(term = '') {
   const draw = (term) => {
     list.replaceChildren();
     const filter = deviceFilter(term);
-    const visible = selectVisible(state.model, state.showInfrastructure).devices;
+    const visible = state.ordered.filter(canPick);
     const matches = filter ? visible.filter(filter) : visible;
     state.topology.markMatches(filter ? new Set(matches.map((device) => device.id)) : null);
 
-    for (const device of [...matches].sort(byKindAndName)) {
+    for (const device of matches) {
       const item = createElement('li');
       const button = createButton(`device-chip device-chip--${device.category}`, undefined, choose);
       button.dataset.id = device.id;
@@ -344,7 +346,7 @@ function selectDevice(id) {
     change: changeOf(id),
     review: state.review.filter((finding) => finding.devices.includes(id)),
     path: {
-      targets: selectVisible(state.model, state.showInfrastructure).devices.slice().sort(byKindAndName),
+      targets: state.ordered.filter(canPick),
       chosen: state.pathTarget,
       pathTo: (target) => cablePath(state.devicesById, id, target),
       onChoose: choosePath,
@@ -615,6 +617,7 @@ async function showNetwork(bytes, late) {
   state.model = model;
   state.variant = decoded.variant;
   state.devicesById = new Map(model.devices.map((device) => [device.id, device]));
+  state.ordered = [...model.devices].sort(byKindAndName);
   state.vlanMembers = vlanMembers(model);
   state.review = reviewNetwork(selectVisible(model, state.showInfrastructure).devices);
   state.listOpen = false;
