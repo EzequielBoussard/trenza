@@ -32,6 +32,12 @@ async function siteHeaders(root) {
   return headers;
 }
 
+// Puertos que el navegador bloquea: si el rango del sistema empieza en 1024 y no en 49152, puede
+// tocar uno y ninguna página carga.
+const BLOCKED_PORTS = new Set([
+  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+]);
+
 // Como Pages: una ruta que no existe devuelve el index.
 export async function serve(root) {
   const headers = await siteHeaders(root);
@@ -51,7 +57,12 @@ export async function serve(root) {
     response.writeHead(200, { ...headers, 'Content-Type': type, 'Cache-Control': 'no-store' });
     response.end(body);
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const listen = () => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await listen();
+  while (BLOCKED_PORTS.has(server.address().port)) {
+    await new Promise((resolve) => server.close(resolve));
+    await listen();
+  }
   // También las conexiones abiertas: el navegador las reusaría y la prueba sin conexión tendría red.
   const close = () => {
     server.close();
@@ -208,7 +219,9 @@ async function launchOnce(executable) {
   const profile = mkdtempSync(join(tmpdir(), 'trenza-'));
   const args = [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', '--window-size=1440,900', 'about:blank',
+    '--no-first-run', '--no-default-browser-check', '--window-size=1440,900',
+    // Un perfil nuevo de Edge entra con la cuenta de Windows y a los 12 s instala sus extensiones.
+    '--disable-features=msImplicitSignin', '--disable-extensions', 'about:blank',
   ];
   // En Ubuntu 24 el sandbox de Chrome no arranca para un usuario común sin cambiar AppArmor.
   if (process.env.CI) args.unshift('--no-sandbox');
