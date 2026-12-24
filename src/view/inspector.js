@@ -1,6 +1,7 @@
 import { countOf, getLocale, t } from '../i18n.js';
 import { CATEGORY_GLYPHS, CATEGORY_ORDER, CATEGORY_THREADS, selectVisible } from './graph.js';
 import { renderRichText } from './rich-text.js';
+import { differenceCount } from '../pkt/compare.js';
 import { accessVlans, subnetsOf } from '../pkt/query.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -569,25 +570,22 @@ function compareSection(model, compare) {
     ...(result.linksMoved.length > 0 ? [[t('panel.movedLinks'), result.linksMoved.length]] : []),
   ]));
 
-  const touched = [
-    ...model.devices.filter((device) => result.changed.has(device.id)).map((device) => [device, 'panel.tagChanged']),
-    ...result.added.map((device) => [device, 'panel.tagNew']),
-  ];
-  if (touched.length + result.removed.length + result.linksAdded.length + result.linksRemoved.length + result.linksMoved.length === 0) {
+  if (differenceCount(result) === 0) {
     wrapper.append(createElement('p', 'panel-text', t('panel.noChanges')));
   } else {
     wrapper.append(createElement('p', 'panel-text', t('panel.compareLegend')));
     const list = createElement('ul', 'compare__list');
-    for (const [device, tag] of touched) {
+    const entry = (name, tag) => {
       const item = createElement('li');
-      item.append(peerName(device, compare), createElement('span', 'compare__tag', t(tag)));
-      list.append(item);
-    }
-    for (const device of result.removed) {
-      const item = createElement('li');
-      item.append(createElement('span', 'connections__peer', device.name), createElement('span', 'compare__tag', t('panel.tagRemoved')));
-      list.append(item);
-    }
+      item.append(name, spokenGap(), createElement('span', 'compare__tag', t(tag)));
+      return item;
+    };
+    const changed = model.devices.filter((device) => result.changed.has(device.id));
+    list.append(
+      ...changed.map((device) => entry(peerName(device, compare), 'panel.tagChanged')),
+      ...result.added.map((device) => entry(peerName(device, compare), 'panel.tagNew')),
+      ...result.removed.map((device) => entry(createElement('span', 'connections__peer', device.name), 'panel.tagRemoved')),
+    );
     wrapper.append(list);
   }
   wrapper.append(button(t('panel.stopComparing'), compare.onStop));

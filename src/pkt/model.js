@@ -137,7 +137,8 @@ export function locationOf(path, places) {
     .map((place) => place.name);
 }
 
-// Hasta 5.x no hay SAVE_REF_ID: los enlaces nombran a cada equipo por su posición en la lista.
+// Los archivos hasta 7.1, y algunos posteriores, no traen SAVE_REF_ID: sus enlaces nombran a cada equipo
+// por su posición en la lista.
 function readDevice(deviceNode, index, places) {
   const engine = childNamed(deviceNode, 'ENGINE');
   if (!engine) return null;

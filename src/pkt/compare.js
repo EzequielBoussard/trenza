@@ -106,14 +106,26 @@ function addressChanges(before, after) {
   return changes;
 }
 
-// Primero por identificador, que Packet Tracer conserva entre guardados; si no, por nombre.
+// Por identificador, que Packet Tracer conserva entre guardados, y lo que quede por nombre. Al revés si
+// es la posición en la lista (el archivo no trae otro): borrar un equipo corre a todos los que siguen.
 function matchDevices(before, after) {
-  const byId = new Map(before.devices.map((device) => [device.id, device]));
-  const byName = new Map(before.devices.map((device) => [device.name, device]));
+  const byId = (device) => device.id;
+  const byName = (device) => device.name;
+  const byBoth = (device) => `${device.id}|${device.name}`;
+  const isPosition = after.devices.every((device) => /^\d+$/.test(device.id));
   const matched = new Map();
-  for (const device of after.devices) {
-    const old = byId.get(device.id) ?? byName.get(device.name);
-    if (old && !matched.has(old)) matched.set(old, device);
+  const pending = new Set(after.devices);
+  for (const keyOf of isPosition ? [byBoth, byName, byId] : [byId, byName]) {
+    const olds = new Map();
+    for (const old of before.devices) {
+      if (!matched.has(old)) olds.set(keyOf(old), [...(olds.get(keyOf(old)) ?? []), old]);
+    }
+    for (const device of pending) {
+      const old = olds.get(keyOf(device))?.shift();
+      if (!old) continue;
+      matched.set(old, device);
+      pending.delete(device);
+    }
   }
   return matched;
 }
@@ -138,6 +150,11 @@ export function compareNetworks(before, after) {
     changed,
     ...compareLinks(before, after, new Map([...matched].map(([old, now]) => [old.id, now.id]))),
   };
+}
+
+// La suma de lo que el resumen de la comparación cuenta por separado.
+export function differenceCount({ changed, added, removed, linksAdded, linksRemoved, linksMoved }) {
+  return changed.size + added.length + removed.length + linksAdded.length + linksRemoved.length + linksMoved.length;
 }
 
 // Una conexión es la misma si une los mismos 2 equipos. Si cambió de puerto se cuenta aparte:

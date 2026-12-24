@@ -1,6 +1,6 @@
 import { countOf, getLanguage, getLocale, setLanguage, t, translateDocument } from './i18n.js';
 import { decodePacketTracerFile } from './pkt/decode.js';
-import { compareNetworks } from './pkt/compare.js';
+import { compareNetworks, differenceCount } from './pkt/compare.js';
 import { buildNetworkModel } from './pkt/model.js';
 import { inSubnet, macDigits, parseQuery, vlanMembers } from './pkt/query.js';
 import { reviewNetwork } from './pkt/review.js';
@@ -519,8 +519,8 @@ function compareWith(before, { file }, quiet = false) {
   state.topology.markChanges({ changed: new Set(result.changed.keys()), added: new Set(result.added.map((device) => device.id)) });
   if (quiet) return;
   setStatus('status.compared', {
-    name: file ?? t('panel.initialNetwork'),
-    devices: { key: 'unit.devices', values: { count: result.changed.size + result.added.length } },
+    name: file ?? { key: 'panel.initialNetwork' },
+    differences: { key: 'unit.differences', values: { count: differenceCount(result) } },
   }, 'ok');
   refreshPanel();
   // El botón pulsado ya no está: el foco va al título de la sección, que sigue con el resultado.

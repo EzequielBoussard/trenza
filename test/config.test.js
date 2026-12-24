@@ -430,6 +430,34 @@ test('comparar 2 versiones de una red encuentra equipos, conexiones, configuraci
   assert.deepEqual(result.linksRemoved.map((l) => `${l.fromName} ${l.fromPort} ${l.toName}`), ['S1 Fa0/24 Router viejo']);
 });
 
+// Hasta 7.1 el archivo no trae identificadores y el nuestro es la posición en la lista.
+test('al comparar, borrar un equipo no corre a los que siguen aunque su identificador sea la posición', () => {
+  const network = (names, idOf = String) => ({
+    devices: names.map((name, index) => ({ id: idOf(index), name, runningConfig: [], interfaces: [], links: [] })),
+    links: [],
+  });
+  const summary = ({ added, removed, changed }) => ({
+    added: added.map((device) => device.name),
+    removed: removed.map((device) => device.name),
+    renamed: [...changed.values()].map((change) => change.renamed),
+  });
+
+  assert.deepEqual(summary(compareNetworks(network(['R1', 'S1', 'PC1', 'PC2']), network(['R1', 'PC1', 'PC2']))),
+    { added: [], removed: ['S1'], renamed: [] });
+  assert.deepEqual(summary(compareNetworks(network(['R1', 'Switch0', 'PC1']), network(['R1', 'S1', 'PC1']))),
+    { added: [], removed: [], renamed: ['Switch0'] });
+  assert.deepEqual(summary(compareNetworks(network(['PC', 'PC', 'PC']), network(['PC', 'PC', 'PC', 'S1']))),
+    { added: ['S1'], removed: [], renamed: [] });
+
+  const own = (ids) => (index) => `save-ref-id:${ids[index]}`;
+  assert.deepEqual(summary(compareNetworks(network(['PC', 'PC']), network(['PC', 'PC'], own([8, 9])))),
+    { added: [], removed: [], renamed: [] });
+
+  // Con identificador propio manda ése: Router0 pasó a llamarse R1 y otro tomó su nombre.
+  assert.deepEqual(summary(compareNetworks(network(['Router0'], own([5])), network(['Router0', 'R1'], own([9, 5])))),
+    { added: ['Router0'], removed: [], renamed: ['Router0'] });
+});
+
 test('una configuración igual salvo lo que IOS reescribe al guardar no tiene cambios', () => {
   const a = { runningConfig: ['!', 'Building configuration...', 'Current configuration : 1234 bytes', 'hostname R1', 'end'] };
   const b = { runningConfig: ['Building configuration...', '', 'Current configuration : 1301 bytes', '!', 'hostname R1   ', '!', 'end'] };

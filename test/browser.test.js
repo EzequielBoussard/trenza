@@ -821,6 +821,7 @@ test('comparar una actividad con su red inicial y con otro archivo marca lo que 
   const start = networkXml([
     deviceXml({ id: 'save-ref-id:1', name: 'S1', type: 'Switch', model: '2960-24TT', x: 300, y: 200, config: ['hostname S1', '!', 'interface FastEthernet0/1', '!'] }),
     deviceXml({ id: 'save-ref-id:3', name: 'PC1', type: 'Pc', model: 'PC-PT', x: 150, y: 340, ports: [{ ip: '192.0.2.99', mask: '255.255.255.0' }] }),
+    deviceXml({ id: 'save-ref-id:9', name: 'PC9', type: 'Pc', model: 'PC-PT', x: 450, y: 340 }),
   ], [linkXml('save-ref-id:1', 'FastEthernet0/1', 'save-ref-id:3', 'FastEthernet0')]);
   const tab = await browser.tab();
   await openFile(tab, 'actividad.pka', buildLegacyFile(activityXml(LAB, '<html><body><p>Hola</p></body></html>', start)));
@@ -834,10 +835,11 @@ test('comparar una actividad con su red inicial y con otro archivo marca lo que 
     added: [...document.querySelectorAll('.node.is-added')].map((node) => node.dataset.id),
     status: document.querySelector('[role=status]').textContent,
   }))()`);
-  assert.deepEqual(summary.counts, ['2', '1', '0', '1', '0']);
+  assert.deepEqual(summary.counts, ['2', '1', '1', '1', '0']);
   assert.deepEqual(summary.changed, ['save-ref-id:1', 'save-ref-id:3']);
   assert.deepEqual(summary.added, ['save-ref-id:2']);
-  assert.match(summary.status, /^Compared with the starting network of the activity: 3 devices with changes/);
+  assert.match(summary.status, /^Compared with the starting network of the activity: 5 differences$/);
+  assert.deepEqual(summary.tags, ['S1,\u00a0changed', 'PC1,\u00a0changed', 'R1,\u00a0new', 'PC9,\u00a0removed']);
   assert.equal(await tab.evaluate("document.activeElement.tagName + ' ' + document.activeElement.textContent"), 'H3 Compare', 'el foco no se pierde con el botón');
 
   await tab.evaluate("[...document.querySelectorAll('.compare__list button')].find((b) => b.textContent === 'S1').click()");
