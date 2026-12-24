@@ -358,6 +358,25 @@ test('un archivo que no abre vuelve a la portada con el aviso', { skip, timeout:
   await tab.close();
 });
 
+test('el botón del tema cambia lo que se ve, aunque otra pestaña haya guardado otro o no se pueda guardar', { skip, timeout: 60000 }, async () => {
+  const tab = await browser.tab({ storage: { 'trenza.theme': 'dark' } });
+  await tab.open(`${site.url}/`);
+  const press = async (expected) => {
+    await tab.evaluate("document.querySelector('[data-theme-toggle]').click()");
+    await tab.waitFor(`document.documentElement.dataset.theme === '${expected}'`, 3000);
+    await tab.waitFor("!document.documentElement.classList.contains('is-revealing')");
+  };
+  await tab.evaluate("localStorage.setItem('trenza.theme', 'light')");
+  await press('light');
+  assert.equal(await tab.evaluate("document.querySelector('[data-theme-toggle]').getAttribute('aria-pressed')"), 'true');
+  await tab.evaluate("localStorage.removeItem('trenza.theme'); Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }); true");
+  await press('dark');
+  await press('light');
+  await press('dark');
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
 test('las 4 notas de la portada van en filas parejas a cualquier ancho', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab();
   await tab.open(`${site.url}/`);

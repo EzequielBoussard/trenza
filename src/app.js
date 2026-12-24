@@ -18,7 +18,7 @@ import { readSourceFromLocation } from './share.js';
 import { nextPaint, wireExportDialog } from './view/export-dialog.js';
 import { download } from './download.js';
 import { recall, recallObject, remember } from './storage.js';
-import { applyTheme, getTheme, toggleTheme } from './theme.js';
+import { currentTheme, paintBrowserBar, toggleTheme } from './theme.js';
 import { weave } from './logo.js';
 
 const elements = {
@@ -918,11 +918,11 @@ function revealArea() {
 
 // "Tema claro, presionado": el lector dice cuál está puesto, cosa que el icono sólo muestra.
 function markTheme() {
-  elements.themeToggle.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'light'));
+  elements.themeToggle.setAttribute('aria-pressed', String(currentTheme() === 'light'));
 }
 
 function wireTheme() {
-  applyTheme(getTheme());
+  paintBrowserBar();
   markTheme();
   // El diagrama toma los colores de variables CSS: cambiar el tema no lo rehace ni pierde la vista.
   elements.themeToggle.addEventListener('click', () => crossfade(() => {

@@ -1,39 +1,20 @@
-const STORAGE_KEY = 'trenza.theme';
+import { remember } from './storage.js';
 
-// La elección guardada, o null: sin elección queda el oscuro.
-export function getTheme() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved === 'light' || saved === 'dark' ? saved : null;
-  } catch {
-    return null;
-  }
-}
-
+// Se lee de la página, que el guion de la cabecera ya pintó: otra pestaña puede haber guardado
+// uno distinto. Sin elección es el oscuro.
 export function currentTheme() {
-  return getTheme() ?? 'dark';
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
 
-export function applyTheme(theme) {
-  if (theme) {
-    document.documentElement.dataset.theme = theme;
-  } else {
-    delete document.documentElement.dataset.theme;
-  }
-
-  try {
-    if (theme) localStorage.setItem(STORAGE_KEY, theme);
-    else localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Sin almacenamiento la elección dura lo que la pestaña.
-  }
-
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--ground').trim();
+// La barra del navegador en un teléfono toma el color del fondo.
+export function paintBrowserBar() {
+  const ground = getComputedStyle(document.documentElement).getPropertyValue('--ground').trim();
+  document.querySelector('meta[name="theme-color"]').content = ground;
 }
 
 export function toggleTheme() {
   const next = currentTheme() === 'light' ? 'dark' : 'light';
-  applyTheme(next);
-  return next;
+  document.documentElement.dataset.theme = next;
+  remember('trenza.theme', next);
+  paintBrowserBar();
 }
