@@ -249,7 +249,7 @@ export function withoutIndentation(text) {
     .join('');
 }
 
-// XML no admite caracteres de control, y IOS los guarda: `banner motd` va entre dos Ctrl+C. Se
+// XML no admite caracteres de control, y IOS los guarda: `banner motd` va entre 2 Ctrl+C. Se
 // escriben como los muestra IOS, ^C.
 export function printable(text) {
   return text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, (char) => `^${String.fromCharCode(char.charCodeAt(0) + 64)}`);

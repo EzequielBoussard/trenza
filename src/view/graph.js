@@ -1,3 +1,5 @@
+import { t } from '../i18n.js';
+
 // Símbolos de la convención de diagramas de red: 4 flechas para el router, 2 opuestas para
 // el switch.
 export const CATEGORY_GLYPHS = {
@@ -17,6 +19,20 @@ export const CATEGORY_GLYPHS = {
 export const CATEGORY_ORDER = [
   'cloud', 'router', 'security', 'switch', 'wireless', 'server', 'endpoint', 'iot', 'other', 'infrastructure',
 ];
+
+// Por tipo y por nombre, con los números como números: PC2 antes que PC10.
+const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+export const byKindAndName = (a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
+  || names.compare(a.name, b.name);
+
+export function firstAddress(device) {
+  return device.interfaces.find((entry) => entry.addresses.length > 0)?.addresses[0].address ?? '';
+}
+
+// Primero lo que se ve escrito, para que quien maneja por voz pueda nombrarlo.
+export function spokenName(device) {
+  return [device.name, firstAddress(device), t(`category.${device.category}`)].filter(Boolean).join(', ');
+}
 
 // Colores del código T568B: el pleno para el contorno y el pálido para el símbolo.
 export const CATEGORY_THREADS = {
@@ -61,6 +77,19 @@ export const LEGEND_ENTRIES = [
 
 export function threadFor(link) {
   return WIRING_THREADS[link.wiring] || MEDIA_THREADS[link.media] || 'neutral';
+}
+
+// Un enlace se dibuja como un par de hilos, corridos en perpendicular a cada lado de su recta.
+const STRAND_OFFSET = 1.6;
+
+export function strandsOf(from, to) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  const x = ((from.y - to.y) / length) * STRAND_OFFSET;
+  const y = ((to.x - from.x) / length) * STRAND_OFFSET;
+  return [
+    { x1: from.x + x, y1: from.y + y, x2: to.x + x, y2: to.y + y },
+    { x1: from.x - x, y1: from.y - y, x2: to.x - x, y2: to.y - y },
+  ];
 }
 
 // Variables CSS que se leen para exportar con los mismos colores que la pantalla.
@@ -375,11 +404,7 @@ function labelBox(device, measure) {
   let box = boxes.get(device);
   if (box) return box;
 
-  let address = '';
-  for (const entry of device.interfaces) {
-    if (entry.addresses.length > 0) { address = entry.addresses[0].address; break; }
-  }
-
+  const address = firstAddress(device);
   const { grow } = labelLinesOf(device, measure.hubs);
   const nameWidth = grow ? measure.hubWidth : measure.nameWidth;
   box = {

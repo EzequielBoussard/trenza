@@ -4,6 +4,7 @@ import {
   LABEL_REACH_BELOW,
   LABEL_TYPE,
   LEGEND_ENTRIES,
+  firstAddress,
   halfLabelWidth,
   hubsStandOut,
   labelLinesOf,
@@ -14,12 +15,15 @@ import {
   projectIntoRect,
   roomForLabels,
   selectVisible,
+  spokenName,
+  strandsOf,
   threadFor,
   tidiestWidth,
   trayPlan,
   trayPositions,
   untidiness,
 } from './graph.js';
+import { createButton, createElement } from './inspector.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -141,13 +145,7 @@ function element(name, attributes = {}) {
 // Cada cable es un par de hilos, con su aviso: equipos, puertos, tipo y largo.
 function linkElement(link, from, to, names, meters) {
   const thread = threadFor(link);
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const length = Math.hypot(dx, dy) || 1;
-  // El desplazamiento perpendicular convierte cada enlace en un par de hilos.
-  const offsetX = (-dy / length) * 1.6;
-  const offsetY = (dx / length) * 1.6;
-
+  const [solid, pale] = strandsOf(from, to);
   const group = element('g', {
     class: `link link--${thread}${link.functional ? '' : ' link--down'}`,
     'data-from': link.from,
@@ -156,14 +154,8 @@ function linkElement(link, from, to, names, meters) {
   group.append(
     // Invisible y ancho: un hilo de 1,4 unidades es imposible de apuntar para ver su aviso.
     element('line', { class: 'link__hit', x1: from.x, y1: from.y, x2: to.x, y2: to.y }),
-    element('line', {
-      class: 'link__strand link__strand--solid',
-      x1: from.x + offsetX, y1: from.y + offsetY, x2: to.x + offsetX, y2: to.y + offsetY,
-    }),
-    element('line', {
-      class: 'link__strand link__strand--pale',
-      x1: from.x - offsetX, y1: from.y - offsetY, x2: to.x - offsetX, y2: to.y - offsetY,
-    }),
+    element('line', { class: 'link__strand link__strand--solid', ...solid }),
+    element('line', { class: 'link__strand link__strand--pale', ...pale }),
   );
 
   const cable = LEGEND_ENTRIES.find((entry) => entry.thread === thread);
@@ -179,9 +171,8 @@ function linkElement(link, from, to, names, meters) {
 }
 
 function nodeElement(device, position, labelOffset, hubs) {
-  const address = device.interfaces.flatMap((entry) => entry.addresses)[0];
-  // Primero lo que se ve escrito, para que quien maneja por voz pueda nombrarlo.
-  const spoken = [device.name, address?.address, t(`category.${device.category}`)].filter(Boolean).join(', ');
+  const address = firstAddress(device);
+  const spoken = spokenName(device);
   const lines = labelLinesOf(device, hubs);
   const node = element('g', {
     class: `node node--${device.category}${lines.grow ? ' node--hub' : ''}`,
@@ -204,7 +195,7 @@ function nodeElement(device, position, labelOffset, hubs) {
     element('circle', { class: 'node__disc', r: 18 }),
     element('path', {
       class: 'node__glyph',
-      d: CATEGORY_GLYPHS[device.category] || CATEGORY_GLYPHS.other,
+      d: CATEGORY_GLYPHS[device.category],
       transform: 'translate(-12 -12)',
     }),
   );
@@ -215,7 +206,7 @@ function nodeElement(device, position, labelOffset, hubs) {
   labels.append(label);
   if (address) {
     const addressLabel = element('text', { class: 'node__address', y: lines.addressBaseline, 'text-anchor': 'middle' });
-    addressLabel.textContent = address.address;
+    addressLabel.textContent = address;
     // El SVG no pinta el espacio, pero sin él quien junta el texto visible lee "PC16192.168.1.16".
     labels.append(' ', addressLabel);
   }
@@ -223,36 +214,30 @@ function nodeElement(device, position, labelOffset, hubs) {
   return node;
 }
 
-// Una casa para volver a la vista de apertura, con la red entera.
-function homeIcon() {
-  const icon = element('svg', { viewBox: '0 0 24 24', class: 'zoom__icon', 'aria-hidden': 'true', focusable: 'false' });
-  icon.append(element('path', { d: 'M4 11.5 12 4.5l8 7M6.5 9.5v10h4v-5.5h3v5.5h4v-10' }));
-  return icon;
-}
+// Una casa para volver a la vista de apertura, con la red entera; y un recuadro con su columna
+// derecha marcada para el panel de detalles, que se pliega.
+const HOME_ICON = 'M4 11.5 12 4.5l8 7M6.5 9.5v10h4v-5.5h3v5.5h4v-10';
+const PANEL_ICON = 'M4 5.5h16v13H4zM14.5 5.5v13';
 
-// Un recuadro con su columna derecha marcada: el panel de detalles, que se pliega.
-function panelIcon() {
+function controlIcon(d) {
   const icon = element('svg', { viewBox: '0 0 24 24', class: 'zoom__icon', 'aria-hidden': 'true', focusable: 'false' });
-  icon.append(element('path', { d: 'M4 5.5h16v13H4zM14.5 5.5v13' }));
+  icon.append(element('path', { d }));
   return icon;
 }
 
 function control(name, label, title, action) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'zoom__button';
+  const button = createButton('zoom__button', undefined, action);
   button.dataset.control = name;
   button.append(label);
   button.title = title;
   button.setAttribute('aria-label', title);
-  button.addEventListener('click', action);
   return button;
 }
 
 export class TopologyView {
   constructor(container, { onSelect, onClear, legendHost, panel }) {
     this.container = container;
-    this.legendHost = legendHost || container;
+    this.legendHost = legendHost;
     this.onSelect = onSelect;
     this.onClear = onClear;
     this.panel = panel;
@@ -405,14 +390,11 @@ export class TopologyView {
     svg.append(scene);
     // El zoom va como transformación CSS del <svg>, que la compone la placa de video. Cambiar el
     // atributo de un grupo recalcula el árbol entero: con miles de equipos, 67 ms por cuadro.
-    const viewport = document.createElement('div');
-    viewport.className = 'topology-viewport';
+    const viewport = createElement('div', 'topology-viewport');
     viewport.append(svg);
     // Sólo para la vista: con el teclado o un lector de pantalla el diagrama no se arrastra.
-    this.hint = document.createElement('p');
-    this.hint.className = 'stage__hint';
+    this.hint = createElement('p', 'stage__hint', t('zoom.twoFingers'));
     this.hint.setAttribute('aria-hidden', 'true');
-    this.hint.textContent = t('zoom.twoFingers');
     // Se mide antes de poner el dibujo: medir después ubica los textos sin el zoom y otra vez con él.
     const box = this.container.getBoundingClientRect();
     controls.before(viewport);
@@ -469,7 +451,7 @@ export class TopologyView {
 
   // Si alguna etiqueta se pisa, agranda el lienzo y vuelve a probar. No se esconde ninguna.
   // `reserve`: píxeles que tapan los controles desde el borde de arriba y desde el de la derecha.
-  layoutFor(placed, stray, aspect, reserve = { top: 0, right: 0 }) {
+  layoutFor(placed, stray, aspect, reserve) {
     const devices = [...placed, ...stray];
     const box = this.container.getBoundingClientRect();
 
@@ -512,21 +494,16 @@ export class TopologyView {
   }
 
   buildControls() {
-    const group = document.createElement('div');
-    group.className = 'zoom';
+    const group = createElement('div', 'zoom');
+    this.panelButton = control('panel', controlIcon(PANEL_ICON), t('zoom.panel'), () => this.panel.toggle());
+    this.panelButton.classList.add('zoom__button--panel');
     group.append(
       control('in', '+', t('zoom.in'), () => this.zoomBy(1.25)),
       control('out', '−', t('zoom.out'), () => this.zoomBy(1 / 1.25)),
-      control('fit', homeIcon(), t('zoom.fit'), () => this.fit()),
+      control('fit', controlIcon(HOME_ICON), t('zoom.fit'), () => this.fit()),
+      this.panelButton,
     );
-    if (this.panel) {
-      const button = control('panel', panelIcon(), '', () => this.panel.toggle());
-      button.classList.add('zoom__button--panel');
-      button.setAttribute('aria-label', t('zoom.panel'));
-      group.append(button);
-      this.panelButton = button;
-      this.paintPanel();
-    }
+    this.paintPanel();
     return group;
   }
 
@@ -541,28 +518,20 @@ export class TopologyView {
   // Cada entrada de la leyenda filtra los cables de su tipo.
   buildLegend(links) {
     const used = new Set(links.map(threadFor));
-    const legend = document.createElement('ul');
-    legend.className = 'legend';
+    const legend = createElement('ul', 'legend');
 
     for (const entry of LEGEND_ENTRIES) {
       if (!used.has(entry.thread)) continue;
 
-      const item = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = `legend__item legend__item--${entry.thread}`;
+      const item = createElement('li');
+      const button = createButton(`legend__item legend__item--${entry.thread}`, undefined, () => this.highlightThread(entry.thread));
       button.dataset.thread = entry.thread;
       button.setAttribute('aria-pressed', 'false');
       button.title = t(`${entry.key}.about`);
 
-      const swatch = document.createElement('span');
-      swatch.className = 'legend__swatch';
+      const swatch = createElement('span', 'legend__swatch');
       swatch.setAttribute('aria-hidden', 'true');
-      const text = document.createElement('span');
-      text.textContent = t(entry.key);
-
-      button.append(swatch, text);
-      button.addEventListener('click', () => this.highlightThread(entry.thread));
+      button.append(swatch, createElement('span', null, t(entry.key)));
       item.append(button);
       legend.append(item);
     }

@@ -1,3 +1,5 @@
+import { recall, remember } from './storage.js';
+
 const STORAGE_KEY = 'trenza.language';
 const DEFAULT_LANGUAGE = 'en';
 
@@ -104,7 +106,6 @@ const DICTIONARIES = {
     'panel.model': 'Model',
     'panel.links': 'Connections',
     'panel.interfaces': 'Interfaces',
-    'panel.connections': 'Connections',
     'panel.path': 'Path to another device',
     'panel.pathAbout': 'Pick another device to see which cables join them.',
     'panel.pathPick': 'Pick a device',
@@ -313,7 +314,6 @@ const DICTIONARIES = {
 
     'error.noDevices': 'There are no devices to export',
     'error.canvas': 'The browser could not produce the image',
-    'error.unknownFormat': 'Unknown format: {format}',
     'error.oldBrowser': 'This browser is too old to open a .pkt file: it needs Safari 16.4, Chrome 86 or Firefox 113',
     'error.decrypt': 'This is not a Packet Tracer .pkt or .pka file, or it is damaged',
     'error.package': 'The .pkz package does not contain a .pkt or .pka file',
@@ -503,7 +503,6 @@ const DICTIONARIES = {
     'panel.model': 'Modelo',
     'panel.links': 'Conexiones',
     'panel.interfaces': 'Interfaces',
-    'panel.connections': 'Conexiones',
     'panel.path': 'Camino hasta otro equipo',
     'panel.pathAbout': 'Elegí otro equipo para ver por qué cables se unen.',
     'panel.pathPick': 'Elegí un equipo',
@@ -712,7 +711,6 @@ const DICTIONARIES = {
 
     'error.noDevices': 'No hay equipos para exportar',
     'error.canvas': 'El navegador no pudo generar la imagen',
-    'error.unknownFormat': 'Formato desconocido: {format}',
     'error.oldBrowser': 'Este navegador es demasiado viejo para abrir un .pkt: hace falta Safari 16.4, Chrome 86 o Firefox 113',
     'error.decrypt': 'Este archivo no es un .pkt ni un .pka de Packet Tracer, o está dañado',
     'error.package': 'El paquete .pkz no contiene un archivo .pkt ni .pka',
@@ -807,12 +805,8 @@ const DICTIONARIES = {
 };
 
 function storedLanguage() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved && DICTIONARIES[saved] ? saved : null;
-  } catch {
-    return null;
-  }
+  const saved = recall(STORAGE_KEY);
+  return DICTIONARIES[saved] ? saved : null;
 }
 
 // Sin elección guardada, el primer idioma del navegador que haya traducido. El guion de la
@@ -836,11 +830,7 @@ export function getLocale() {
 export function setLanguage(language) {
   if (!DICTIONARIES[language]) return;
   current = language;
-  try {
-    localStorage.setItem(STORAGE_KEY, language);
-  } catch {
-    // Sin almacenamiento el idioma dura lo que la pestaña.
-  }
+  remember(STORAGE_KEY, language);
 }
 
 // Corre `write` con otro idioma y restaura el anterior. `write` tiene que ser sincrónico:
@@ -907,11 +897,11 @@ export function countOf(unit, count) {
   return t(`unit.${unit}`, { count });
 }
 
-export function translateDocument(root = document) {
-  for (const node of root.querySelectorAll('[data-i18n]')) {
+export function translateDocument() {
+  for (const node of document.querySelectorAll('[data-i18n]')) {
     node.textContent = t(node.dataset.i18n);
   }
-  for (const node of root.querySelectorAll('[data-i18n-html]')) {
+  for (const node of document.querySelectorAll('[data-i18n-html]')) {
     node.innerHTML = t(node.dataset.i18nHtml, {
       pkt: '<b>.pkt</b>',
       pka: '<b>.pka</b>',
@@ -920,13 +910,10 @@ export function translateDocument(root = document) {
       pcapng: '<b>.pcapng</b>',
     });
   }
-  for (const node of root.querySelectorAll('[data-i18n-placeholder]')) {
-    node.placeholder = t(node.dataset.i18nPlaceholder);
-  }
-  for (const node of root.querySelectorAll('[data-i18n-label]')) {
+  for (const node of document.querySelectorAll('[data-i18n-label]')) {
     node.setAttribute('aria-label', t(node.dataset.i18nLabel));
   }
-  for (const node of root.querySelectorAll('[data-i18n-alt]')) {
+  for (const node of document.querySelectorAll('[data-i18n-alt]')) {
     node.alt = t(node.dataset.i18nAlt);
   }
   document.documentElement.lang = current;

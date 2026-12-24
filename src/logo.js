@@ -6,7 +6,7 @@ const HEIGHT = 176;
 const DURATION = 900;
 const SHINE_START = 0.3;
 
-// La S normalizada: x(t) = 1,5t − 1,5t² + t³ e y(t) = 3t² − 2t³.
+// La S normalizada: x(t) = 1,5t - 1,5t² + t³ e y(t) = 3t² - 2t³.
 const sx = (t) => t * (1.5 - 1.5 * t + t * t);
 const sy = (t) => t * t * (3 - 2 * t);
 const dsx = (t) => 1.5 - 3 * t + 3 * t * t;

@@ -278,6 +278,6 @@ const records = packets.map(({ time, frame }) => {
   return Buffer.concat([record, frame]);
 });
 
-const target = new URL('../showcase/captura-ejemplo.pcap', import.meta.url);
-writeFileSync(target, Buffer.concat([header, ...records]));
-console.log(`${packets.length} paquetes, ${Buffer.concat([header, ...records]).length} bytes`);
+const file = Buffer.concat([header, ...records]);
+writeFileSync(new URL('../showcase/captura-ejemplo.pcap', import.meta.url), file);
+console.log(`${packets.length} paquetes, ${file.length} bytes`);

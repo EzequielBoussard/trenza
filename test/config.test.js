@@ -104,25 +104,25 @@ test('una VLAN de fábrica se muestra si algún puerto la nombra', () => {
 
 test('cruza los bloques de VLAN con los puertos que las llevan', () => {
   const vlans = readVlans(SWITCH, readInterfaces(SWITCH));
-  const porId = new Map(vlans.map((vlan) => [vlan.id, vlan]));
+  const byId = new Map(vlans.map((vlan) => [vlan.id, vlan]));
 
-  assert.equal(porId.get('10').name, 'Ventas');
-  assert.deepEqual(porId.get('10').ports, ['FastEthernet0/1']);
-  assert.deepEqual(porId.get('20').ports, ['FastEthernet0/2']);
-  assert.deepEqual(porId.get('10').trunks, ['GigabitEthernet0/1']);
+  assert.equal(byId.get('10').name, 'Ventas');
+  assert.deepEqual(byId.get('10').ports, ['FastEthernet0/1']);
+  assert.deepEqual(byId.get('20').ports, ['FastEthernet0/2']);
+  assert.deepEqual(byId.get('10').trunks, ['GigabitEthernet0/1']);
 
   // El rango del tronco se expande, y una VLAN que sólo aparece ahí existe igual.
   assert.deepEqual(vlans.map((vlan) => vlan.id), ['10', '20', '30', '31', '32']);
-  assert.equal(porId.get('31').name, '', 'una VLAN sin bloque propio no tiene nombre');
-  assert.deepEqual(porId.get('31').ports, [], 'ningún puerto de acceso en una VLAN de tronco');
+  assert.equal(byId.get('31').name, '', 'una VLAN sin bloque propio no tiene nombre');
+  assert.deepEqual(byId.get('31').ports, [], 'ningún puerto de acceso en una VLAN de tronco');
 });
 
 test('un puerto de acceso sin dirección igual cuenta para su VLAN', () => {
   const interfaces = readInterfaces(SWITCH);
-  const acceso = interfaces.find((entry) => entry.name === 'FastEthernet0/1');
+  const access = interfaces.find((entry) => entry.name === 'FastEthernet0/1');
 
-  assert.deepEqual(acceso.addresses, [], 'el puerto no tiene dirección');
-  assert.equal(acceso.vlan, '10');
+  assert.deepEqual(access.addresses, [], 'el puerto no tiene dirección');
+  assert.equal(access.vlan, '10');
 });
 
 test('lee las rutas escritas a mano, incluidas las de IPv6', () => {
@@ -134,12 +134,12 @@ test('lee las rutas escritas a mano, incluidas las de IPv6', () => {
 });
 
 test('una configuración sin VLAN ni rutas no inventa ninguna', () => {
-  const plano = ['!', 'hostname PC', '!', 'interface FastEthernet0/0', ' ip address 10.0.0.9 255.0.0.0', '!'];
+  const plain = ['!', 'hostname PC', '!', 'interface FastEthernet0/0', ' ip address 10.0.0.9 255.0.0.0', '!'];
 
-  assert.deepEqual(readVlans(plano, readInterfaces(plano)), []);
-  assert.deepEqual(readRoutes(plano), []);
-  assert.deepEqual(readRoutingProtocols(plano), []);
-  assert.deepEqual(readAccessLists(plano, readInterfaces(plano)), []);
+  assert.deepEqual(readVlans(plain, readInterfaces(plain)), []);
+  assert.deepEqual(readRoutes(plain), []);
+  assert.deepEqual(readRoutingProtocols(plain), []);
+  assert.deepEqual(readAccessLists(plain, readInterfaces(plain)), []);
 });
 
 const ROUTER_ON_A_STICK = `
@@ -164,7 +164,7 @@ test('una subinterfaz con dot1Q queda como puerta de enlace de su VLAN y fuera d
   assert.deepEqual(vlans[1].routed, ['GigabitEthernet0/0.20']);
 });
 
-const FILTRADO = `
+const FILTERED = `
 !
 interface GigabitEthernet0/0
  ip address 200.40.30.2 255.255.255.0
@@ -193,24 +193,24 @@ router rip
 `.split('\n');
 
 test('lee las listas de acceso con sus reglas en orden y dónde están aplicadas', () => {
-  const lists = readAccessLists(FILTRADO, readInterfaces(FILTRADO));
-  const porId = new Map(lists.map((list) => [list.id, list]));
+  const lists = readAccessLists(FILTERED, readInterfaces(FILTERED));
+  const byId = new Map(lists.map((list) => [list.id, list]));
 
-  assert.deepEqual([...porId.keys()], ['110', 'SALIDA']);
-  assert.deepEqual(porId.get('110').rules, [
+  assert.deepEqual([...byId.keys()], ['110', 'SALIDA']);
+  assert.deepEqual(byId.get('110').rules, [
     'remark bloquea la web',
     'deny tcp any host 10.0.0.5 eq 80',
     'permit ip any any',
   ]);
-  assert.deepEqual(porId.get('110').inbound, ['GigabitEthernet0/0']);
-  assert.deepEqual(porId.get('110').outbound, []);
+  assert.deepEqual(byId.get('110').inbound, ['GigabitEthernet0/0']);
+  assert.deepEqual(byId.get('110').outbound, []);
 
   // La nombrada abre un bloque y sus reglas están adentro, indentadas.
-  assert.deepEqual(porId.get('SALIDA').rules, [
+  assert.deepEqual(byId.get('SALIDA').rules, [
     'permit tcp 192.168.1.0 0.0.0.255 any eq 443',
     'deny ip any any',
   ]);
-  assert.deepEqual(porId.get('SALIDA').outbound, ['GigabitEthernet0/0']);
+  assert.deepEqual(byId.get('SALIDA').outbound, ['GigabitEthernet0/0']);
 });
 
 test('una lista aplicada pero no escrita igual aparece, porque el equipo la nombra', () => {
@@ -223,7 +223,7 @@ test('una lista aplicada pero no escrita igual aparece, porque el equipo la nomb
 });
 
 test('lee los protocolos de enrutamiento con sus redes y sus interfaces pasivas', () => {
-  const protocols = readRoutingProtocols(FILTRADO);
+  const protocols = readRoutingProtocols(FILTERED);
 
   assert.deepEqual(protocols.map((entry) => `${entry.protocol} ${entry.id}`.trim()), ['OSPF 1', 'RIP']);
   assert.deepEqual(protocols[0].networks, ['192.168.1.0 0.0.0.255 area 0', '10.0.0.0 0.0.0.3 area 0']);

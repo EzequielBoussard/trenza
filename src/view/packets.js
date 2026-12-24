@@ -1,6 +1,6 @@
 import { linkTypeName, toHexDump } from '../pcap/dissect.js';
 import { parseConversation } from '../pkt/query.js';
-import { createElement } from './inspector.js';
+import { createButton, createElement, definitionList, panelHead, pickRow, section, spokenGap } from './inspector.js';
 import { countOf, getLocale, t } from '../i18n.js';
 
 const PAGE_SIZE = 300;
@@ -92,7 +92,6 @@ export class PacketTableView {
     this.rowPackets = new WeakMap();
     this.haystacks = null;
     this.matching = null;
-    this.searched = '';
   }
 
   getSelection() {
@@ -145,7 +144,6 @@ export class PacketTableView {
     // Los resúmenes están traducidos: con otro idioma hay que rearmar los campos.
     this.haystacks = null;
     this.matching = null;
-    this.searched = '';
     this.refresh();
   }
 
@@ -169,54 +167,43 @@ export class PacketTableView {
     // draw() rehace los encabezados, así que el foco se devuelve al botón nuevo.
     const focused = this.container.contains(document.activeElement);
     this.refresh();
-    if (focused) this.container.querySelectorAll('thead button')[index].focus();
+    if (focused) this.headButtons()[index].focus();
   }
 
-  // Si el texto nuevo contiene al anterior, se filtra sobre el resultado anterior.
+  // Si el texto nuevo contiene al anterior, se filtra sobre el resultado anterior. Una conversación
+  // se compara entera, así que no parte de ninguno ni sirve de partida.
   filtered() {
-    if (!this.filter) {
-      this.matching = null;
-      this.searched = '';
-      return this.packets;
-    }
-
-    if (!this.haystacks) this.haystacks = haystacksFor(this.packets);
-
-    if (this.conversation) {
-      const haystacks = this.haystacks;
-      const [a, b] = this.conversation;
-      const matching = [];
-      for (let index = 0; index < this.packets.length; index++) {
-        const source = haystacks[index * SEARCHED.length + 1];
-        const destination = haystacks[index * SEARCHED.length + 2];
-        if ((source === a && destination === b) || (source === b && destination === a)) matching.push(index);
-      }
-      this.matching = null;
-      this.searched = '';
-      return matching.map((index) => this.packets[index]);
-    }
-
     const needle = this.filter;
-    const previous = this.matching && this.searched && needle.includes(this.searched) ? this.matching : null;
-    const matching = [];
+    const pair = this.conversation;
+    const previous = !pair && this.matching && needle.includes(this.searched) ? this.matching : null;
+    this.matching = null;
+    if (!needle) return this.packets;
 
+    this.haystacks ??= haystacksFor(this.packets);
     const haystacks = this.haystacks;
-    const hit = (index) => {
+    const matching = [];
+    const test = (index) => {
       const at = index * SEARCHED.length;
-      for (let field = 0; field < SEARCHED.length; field++) {
-        if (haystacks[at + field].includes(needle)) return true;
+      if (pair) {
+        const source = haystacks[at + 1];
+        const destination = haystacks[at + 2];
+        if ((source === pair[0] && destination === pair[1]) || (source === pair[1] && destination === pair[0])) matching.push(index);
+        return;
       }
-      return false;
+      for (let field = 0; field < SEARCHED.length; field++) {
+        if (haystacks[at + field].includes(needle)) {
+          matching.push(index);
+          return;
+        }
+      }
     };
+    if (previous) previous.forEach(test);
+    else for (let index = 0; index < this.packets.length; index++) test(index);
 
-    if (previous) {
-      for (const index of previous) if (hit(index)) matching.push(index);
-    } else {
-      for (let index = 0; index < this.packets.length; index++) if (hit(index)) matching.push(index);
+    if (!pair) {
+      this.matching = matching;
+      this.searched = needle;
     }
-
-    this.matching = matching;
-    this.searched = needle;
     return matching.map((index) => this.packets[index]);
   }
 
@@ -264,8 +251,7 @@ export class PacketTableView {
       const heading = createElement('th');
       const sorting = this.sort && this.sort.column === index;
 
-      const button = createElement('button', 'sortable', label);
-      button.type = 'button';
+      const button = createButton('sortable', label, () => this.sortByColumn(index));
       // Se llega con la flecha arriba desde la primera fila: la rejilla entera es una parada.
       button.tabIndex = -1;
       button.setAttribute('aria-label', t('table.sortBy', { column: label }));
@@ -273,7 +259,6 @@ export class PacketTableView {
       button.append(createElement('span', 'sortable__mark', sorting ? (this.sort.descending ? '▾' : '▴') : ''));
 
       heading.setAttribute('aria-sort', sorting ? (this.sort.descending ? 'descending' : 'ascending') : 'none');
-      button.addEventListener('click', () => this.sortByColumn(index));
       heading.append(button);
       headRow.append(heading);
     });
@@ -412,45 +397,30 @@ export class PacketTableView {
   }
 }
 
-export function renderPacketInspector(container, packet, { onConversation, origin = 0 } = {}) {
-  container.replaceChildren();
-
-  const header = createElement('header', 'panel-head');
+export function renderPacketInspector(container, packet, { onConversation, origin }) {
   const kind = createElement('p', 'panel-head__kind', t('panel.packet', { index: packet.index }));
   // Tiempo y largo también acá: en pantallas angostas la tabla no muestra esas columnas.
   const meta = t('panel.packetMeta', { time: formatTime(packet.timestamp, origin), length: packet.originalLength });
   kind.append(createElement('span', 'panel-head__meta', ` · ${meta}`));
-  header.append(kind, createElement('h2', 'panel-head__title', packet.protocol));
+  const header = panelHead(kind, packet.protocol);
   // Qué hace el protocolo, en una línea, si es uno de los comunes.
   const key = `protocol.${packet.protocol}`;
   if (t(key) !== key) header.append(createElement('p', 'panel-head__about', t(key)));
-  if (onConversation && packet.source && packet.destination) {
+  if (packet.source && packet.destination) {
     const ends = [packet.source, packet.destination];
-    const button = createElement('button', 'button button--quiet button--small panel-head__action', t('panel.onlyConversation'));
-    button.type = 'button';
+    const button = createButton('button button--quiet button--small panel-head__action', t('panel.onlyConversation'),
+      () => onConversation(ends, packet));
     button.dataset.conversation = ends.join(' ');
-    button.addEventListener('click', () => onConversation(ends, packet));
     header.append(button);
   }
-  container.append(header);
 
-  for (const layer of packet.layers) {
-    const wrapper = createElement('section', 'panel-section');
-    wrapper.append(createElement('h3', 'panel-section__title', layer.name));
-    const list = createElement('dl', 'facts');
-    for (const [term, value] of layer.fields()) {
-      list.append(createElement('dt', null, term), createElement('dd', 'facts__mono', String(value)));
-    }
-    wrapper.append(list);
-    container.append(wrapper);
-  }
-
-  const dump = createElement('section', 'panel-section');
-  dump.append(createElement('h3', 'panel-section__title', t('panel.bytes')));
   const block = createElement('pre', 'code-block code-block--bytes', toHexDump(packet.bytes));
   dumpBytes.set(block, packet.bytes);
-  dump.append(block);
-  container.append(dump);
+  container.replaceChildren(
+    header,
+    ...packet.layers.map((layer) => section(layer.name, definitionList(layer.fields(), 'facts__mono'))),
+    section(t('panel.bytes'), block),
+  );
 }
 
 // 16 bytes por renglón si entran y si no 8: en el panel angosto no hay que desplazarse de costado.
@@ -464,16 +434,7 @@ export function fitHexDumps(container) {
 }
 
 // `stacked`: con las columnas a la vista, protocolos y conversaciones van en la de la izquierda (app.js).
-export function renderCaptureSummary(container, capture, packets, { title, stacked = false, ...picks } = {}) {
-  container.replaceChildren();
-
-  const header = createElement('header', 'panel-head');
-  header.append(
-    createElement('p', 'panel-head__kind', t('panel.summary')),
-    createElement('h2', 'panel-head__title', title ?? t('panel.capture')),
-  );
-  container.append(header);
-
+export function renderCaptureSummary(container, capture, packets, { title = t('panel.capture'), stacked = false, ...picks }) {
   const { bytes } = statsOf(packets);
 
   const span = packets.length > 1 ? packets[packets.length - 1].timestamp - packets[0].timestamp : 0;
@@ -490,56 +451,32 @@ export function renderCaptureSummary(container, capture, packets, { title, stack
     entries.push([t('panel.truncated'), t('panel.truncatedValue', { bytes: capture.truncated })]);
   }
 
-  const facts = createElement('dl', 'facts');
-  for (const [term, value] of entries) {
-    facts.append(createElement('dt', null, term), createElement('dd', null, value));
-  }
-
-  const section = createElement('section', 'panel-section');
-  section.append(createElement('h3', 'panel-section__title', t('panel.file')), facts);
-  container.append(section);
-
   const breakdown = captureBreakdown(packets, picks);
   if (stacked) for (const part of breakdown) part.classList.add('panel-section--stacked');
-  container.append(...breakdown);
+  container.replaceChildren(
+    panelHead(createElement('p', 'panel-head__kind', t('panel.summary')), title),
+    section(t('panel.file'), definitionList(entries)),
+    ...breakdown,
+  );
 }
 
 // Los protocolos y las 10 conversaciones mayores; cada conversación filtra la captura.
-export function captureBreakdown(packets, { onConversation, activeConversation } = {}) {
+export function captureBreakdown(packets, { onConversation, activeConversation }) {
   const { protocols, conversations } = statsOf(packets);
   const ranked = [...protocols.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-  const breakdown = createElement('dl', 'facts');
-  for (const [protocol, count] of ranked) {
-    breakdown.append(createElement('dt', null, protocol), createElement('dd', null, String(count)));
-  }
-  const protocolSection = createElement('section', 'panel-section');
-  protocolSection.append(createElement('h3', 'panel-section__title', t('panel.protocols')), breakdown);
-
+  const protocolSection = section(t('panel.protocols'), definitionList(ranked));
   if (conversations.length === 0) return [protocolSection];
+
   const list = createElement('ul', 'pick-list');
   for (const { ends, count } of conversations) {
-    const button = createElement(onConversation ? 'button' : 'span', 'pick-list__pick');
-    if (onConversation) {
-      button.type = 'button';
-      button.dataset.conversation = ends.join(' ');
-      button.setAttribute('aria-pressed', String(conversationKey(ends) === activeConversation));
-      button.addEventListener('click', () => onConversation(ends));
-    }
-    // Con espacios duros: los comunes se pierden al armar el nombre del botón.
-    button.append(
+    list.append(pickRow(['conversation', ends.join(' ')], conversationKey(ends) === activeConversation, () => onConversation(ends),
       createElement('span', 'pick-list__text', ends[0]),
-      createElement('span', 'visually-hidden', `\u00a0${t('panel.conversationAnd')}\u00a0`),
+      spokenGap(`\u00a0${t('panel.conversationAnd')}\u00a0`),
       createElement('span', 'pick-list__text', ends[1]),
-      createElement('span', 'visually-hidden', ',\u00a0'),
-      createElement('span', 'pick-list__count', countOf('packets', count)),
-    );
-    const item = createElement('li');
-    item.append(button);
-    list.append(item);
+      spokenGap(),
+      createElement('span', 'pick-list__count', countOf('packets', count))));
   }
-  const conversationSection = createElement('section', 'panel-section');
-  conversationSection.append(createElement('h3', 'panel-section__title', t('panel.conversations')), list);
-  return [protocolSection, conversationSection];
+  return [protocolSection, section(t('panel.conversations'), list)];
 }
 
 // El mismo par escrito en cualquier orden o con mayúsculas.

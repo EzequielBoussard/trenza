@@ -7,14 +7,17 @@ import { reviewNetwork } from './pkt/review.js';
 import { decodeCapture } from './pcap/decode.js';
 import { dissectPacket } from './pcap/dissect.js';
 import { TopologyView } from './view/topology.js';
-import { CATEGORY_ORDER, cablePath, labelFontsReady, selectVisible } from './view/graph.js';
-import { categoryIcon, createElement, markScrollable, renderDeviceInspector, renderNetworkSummary } from './view/inspector.js';
+import { byKindAndName, cablePath, labelFontsReady, selectVisible } from './view/graph.js';
+import {
+  categoryIcon, createButton, createElement, markScrollable, renderDeviceInspector, renderNetworkSummary, spokenGap,
+} from './view/inspector.js';
 import {
   PacketTableView, captureBreakdown, conversationKey, fitHexDumps, renderPacketInspector, renderCaptureSummary,
 } from './view/packets.js';
 import { readSourceFromLocation } from './share.js';
 import { nextPaint, wireExportDialog } from './view/export-dialog.js';
 import { download } from './download.js';
+import { recall, recallObject, remember } from './storage.js';
 import { applyTheme, getTheme, toggleTheme } from './theme.js';
 import { weave } from './logo.js';
 
@@ -76,24 +79,33 @@ function go(path) {
 
 const state = {
   file: null,
+  // El archivo abierto es uno de los ejemplos.
+  example: false,
   kind: null,
+  status: { key: 'status.idle', values: null, tone: 'info' },
+
   model: null,
-  capture: null,
-  packets: [],
+  variant: null,
   devicesById: new Map(),
+  vlanMembers: new Map(),
+  review: [],
+  comparison: null,
+  topology: null,
   selectedDeviceId: null,
+  pathTarget: null,
   // Los equipos de un aviso que "Ver en el diagrama" dejó a la vista.
   finding: null,
-  packetSelection: [],
   showInfrastructure: false,
   // El tipo elegido en la guía del resumen; se traduce si cambia el idioma.
   categoryFilter: null,
   // En un teléfono la lista de equipos va plegada hasta que se la pide.
   listOpen: false,
-  topology: null,
+  announcer: null,
+
+  capture: null,
+  packets: [],
   packetTable: null,
-  variant: null,
-  status: { key: 'status.idle', values: null, tone: 'info' },
+  packetSelection: [],
 };
 
 // Los valores { key } se traducen al pintar, para que el mensaje siga al cambio de idioma.
@@ -134,10 +146,30 @@ function looksLikeCapture(name, bytes) {
   return [0x0a0d0d0a, 0xa1b2c3d4, 0xd4c3b2a1, 0xa1b23c4d, 0x4d3cb2a1].includes(magic >>> 0);
 }
 
-// Por tipo, como la guía del resumen, y por nombre con los números como números: PC2 antes que PC10.
-const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const byKindAndName = (a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
-  || names.compare(a.name, b.name);
+function searchBox(key, value) {
+  const search = createElement('input', 'rail__search');
+  search.type = 'search';
+  search.placeholder = t(key);
+  search.setAttribute('aria-keyshortcuts', '/');
+  search.value = value;
+  return search;
+}
+
+// El predicado de lo escrito en el buscador de equipos, o null si no filtra nada.
+function deviceFilter(term) {
+  const query = parseQuery(term);
+  if (query.kind === 'vlan') return (device) => Boolean(state.vlanMembers.get(query.id)?.has(device.id));
+  const addressesOf = (device) => device.interfaces.flatMap((entry) => entry.addresses.map((own) => own.address));
+  if (query.kind === 'subnet') return (device) => addressesOf(device).some((address) => inSubnet(address, query));
+  if (query.needle === '') return null;
+
+  const digits = macDigits(query.needle);
+  return (device) => {
+    if (digits && device.macs.some((mac) => mac.includes(digits))) return true;
+    const text = `${device.name} ${t(`category.${device.category}`)} ${device.type} ${addressesOf(device).join(' ')}`;
+    return text.toLowerCase().includes(query.needle);
+  };
+}
 
 function renderDeviceList(term = '') {
   elements.rail.replaceChildren();
@@ -167,21 +199,18 @@ function renderDeviceList(term = '') {
   heading.append(toggle);
   elements.rail.append(heading);
 
-  const search = createElement('input', 'rail__search');
-  search.type = 'search';
-  search.placeholder = t('rail.searchDevices');
-  search.setAttribute('aria-keyshortcuts', '/');
-  search.value = term;
+  const search = searchBox('rail.searchDevices', term);
   elements.rail.append(search);
 
   // En un teléfono la lista va plegada y sin desplazamiento propio: con él, el dedo queda
   // atrapado entre la lista y el diagrama. Al buscar se muestra sola (`is-searching`).
   const list = createElement('ul', 'device-list');
   list.id = 'device-list';
-  const expander = createElement('button', 'button rail__expand');
-  expander.type = 'button';
+  const expander = createButton('button rail__expand', t('rail.list'), () => {
+    state.listOpen = !state.listOpen;
+    markExpander();
+  });
   expander.setAttribute('aria-controls', list.id);
-  expander.textContent = t('rail.list');
   // Para el lector, "Lista" sola no dice de qué.
   expander.setAttribute('aria-label', t('rail.listName'));
   const markExpander = () => {
@@ -189,10 +218,6 @@ function renderDeviceList(term = '') {
     elements.rail.classList.toggle('is-open', state.listOpen);
     elements.rail.classList.toggle('is-searching', search.value.trim() !== '');
   };
-  expander.addEventListener('click', () => {
-    state.listOpen = !state.listOpen;
-    markExpander();
-  });
   markExpander();
   elements.rail.append(expander, list);
 
@@ -201,32 +226,19 @@ function renderDeviceList(term = '') {
   const choose = (event) => chooseDevice(event.currentTarget.dataset.id);
   const draw = (term) => {
     list.replaceChildren();
-    const query = parseQuery(term);
-    const filtering = query.kind !== 'text' || query.needle !== '';
-    const digits = query.kind === 'text' ? macDigits(query.needle) : '';
+    const filter = deviceFilter(term);
     const visible = selectVisible(state.model, state.showInfrastructure).devices;
-    const matches = visible.filter((device) => {
-      const addresses = device.interfaces.flatMap((entry) => entry.addresses).map((entry) => entry.address);
-      if (query.kind === 'subnet') return addresses.some((address) => inSubnet(address, query));
-      if (query.kind === 'vlan') return Boolean(state.vlanMembers.get(query.id)?.has(device.id));
-      if (!filtering) return true;
-      if (digits && device.macs.some((mac) => mac.includes(digits))) return true;
-      const text = `${device.name} ${t(`category.${device.category}`)} ${device.type} ${addresses.join(' ')}`;
-      return text.toLowerCase().includes(query.needle);
-    });
-    state.topology.markMatches(filtering ? new Set(matches.map((device) => device.id)) : null);
+    const matches = filter ? visible.filter(filter) : visible;
+    state.topology.markMatches(filter ? new Set(matches.map((device) => device.id)) : null);
 
     for (const device of [...matches].sort(byKindAndName)) {
       const item = createElement('li');
-      const button = createElement('button', `device-chip device-chip--${device.category}`);
-      button.type = 'button';
+      const button = createButton(`device-chip device-chip--${device.category}`, undefined, choose);
       button.dataset.id = device.id;
-      button.addEventListener('click', choose);
-      // Sin la coma oculta el lector junta los 2 textos sin pausa ("PC16Terminal").
       button.append(
         categoryIcon(device.category),
         createElement('span', 'device-chip__name', device.name),
-        createElement('span', 'visually-hidden', ', '),
+        spokenGap(),
         createElement('span', 'device-chip__meta', t(`category.${device.category}`)),
       );
       item.append(button);
@@ -353,12 +365,7 @@ const panelOpen = () => !('wide' in document.documentElement.dataset);
 function setPanelOpen(open) {
   if (open) delete document.documentElement.dataset.wide;
   else document.documentElement.dataset.wide = '';
-  try {
-    if (open) localStorage.removeItem(WIDE_KEY);
-    else localStorage.setItem(WIDE_KEY, '1');
-  } catch {
-    // Sin almacenamiento la elección dura lo que la pestaña.
-  }
+  remember(WIDE_KEY, open ? null : '1');
   state.topology?.paintPanel();
   if (!open) return;
   readGrips();
@@ -573,8 +580,7 @@ function translateNetwork() {
   const term = state.categoryFilter ? t(`category.${state.categoryFilter}`) : searchTerm();
   state.topology.render(state.model, { showInfrastructure: state.showInfrastructure, keepView: true });
   renderDeviceList(term);
-  if (state.selectedDeviceId) selectDevice(state.selectedDeviceId);
-  else showNetworkSummary();
+  refreshPanel();
 }
 
 async function showNetwork(bytes) {
@@ -630,11 +636,7 @@ function paintCapture(keep = false) {
   heading.append(railTitle('rail.filter'));
   elements.rail.append(heading);
 
-  const search = createElement('input', 'rail__search');
-  search.type = 'search';
-  search.placeholder = t('rail.searchPackets');
-  search.setAttribute('aria-keyshortcuts', '/');
-  search.value = filter;
+  const search = searchBox('rail.searchPackets', filter);
   search.addEventListener('input', () => {
     state.packetTable.setFilter(search.value);
     const { shown, total } = state.packetTable.count();
@@ -944,12 +946,7 @@ function wireGrip(grip, pane, name, sign, widths) {
   const stacked = matchMedia('(max-width: 1180px)');
   const axis = () => (stacked.matches ? 'height' : 'width');
   const limits = (dimension) => (dimension === 'width' ? widths : [120, Math.round(innerHeight * 0.7)]);
-  let sizes = {};
-  try {
-    sizes = JSON.parse(localStorage.getItem(key)) || {};
-  } catch {
-    // Sin almacenamiento la medida dura lo que la pestaña.
-  }
+  const sizes = recallObject(key);
 
   const show = () => {
     const dimension = axis();
@@ -969,13 +966,7 @@ function wireGrip(grip, pane, name, sign, widths) {
     show();
     fitPanel();
   };
-  const save = () => {
-    try {
-      localStorage.setItem(key, JSON.stringify(sizes));
-    } catch {
-      // Sin almacenamiento la medida no se guarda.
-    }
-  };
+  const save = () => remember(key, JSON.stringify(sizes));
 
   for (const dimension of ['width', 'height']) if (sizes[dimension]) resize(dimension, sizes[dimension]);
   stacked.addEventListener('change', show);
@@ -1107,11 +1098,7 @@ function wireActions() {
 }
 
 async function start() {
-  try {
-    if (localStorage.getItem(WIDE_KEY)) document.documentElement.dataset.wide = '';
-  } catch {
-    // Sin almacenamiento el panel arranca a la vista.
-  }
+  if (recall(WIDE_KEY)) document.documentElement.dataset.wide = '';
   translateDocument();
   wireLanguage();
   wireTheme();

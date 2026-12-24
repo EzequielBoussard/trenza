@@ -50,7 +50,7 @@ test('el encuadre cubre la red entera y conserva la proporción', () => {
 });
 
 test('el bloque de etiqueta se corre entero y nunca se deja de dibujar', () => {
-  // Dos dispositivos casi encimados: el segundo no puede usar el renglón del primero.
+  // 2 equipos casi encimados: el segundo no puede usar el renglón del primero.
   const devices = [
     { id: 'a', name: 'Switch', interfaces: [{ addresses: [{ address: '192.168.1.1' }] }] },
     { id: 'b', name: 'PC', interfaces: [{ addresses: [{ address: '192.168.1.2' }] }] },
@@ -60,15 +60,15 @@ test('el bloque de etiqueta se corre entero y nunca se deja de dibujar', () => {
 
   const plan = planLabels(devices, positions, measure);
 
-  // Un solo desplazamiento por dispositivo: el nombre y la dirección no se separan nunca.
+  // Un solo desplazamiento por equipo: el nombre y la dirección no se separan nunca.
   for (const device of devices) {
     const spot = plan.get(device.id);
     assert.equal(typeof spot.offset, 'number', `${device.id} se quedó sin lugar`);
   }
-  assert.notEqual(plan.get('a').offset, plan.get('b').offset, 'los dos bloques quedaron en el mismo renglón');
+  assert.notEqual(plan.get('a').offset, plan.get('b').offset, 'los 2 bloques quedaron en el mismo renglón');
 });
 
-test('un dispositivo solo usa su renglón de siempre y no se roza con su propio icono', () => {
+test('un equipo solo usa su renglón de siempre y no se roza con su propio icono', () => {
   // Si nameTop fuera menor que el radio, cada nombre chocaría con su propio icono.
   const devices = [{ id: 'a', name: 'PC1', interfaces: [{ addresses: [{ address: '10.0.0.1' }] }] }];
   const plan = planLabels(devices, new Map([['a', { x: 0, y: 0 }]]), {
@@ -133,7 +133,7 @@ test('el color del enlace sale del cableado y, si falta, del medio', () => {
   assert.equal(threadFor({ wiring: '', media: '' }), 'neutral');
 });
 
-test('dos equipos encimados en el archivo se apartan y el resto no se toca', () => {
+test('2 equipos encimados en el archivo se apartan y el resto no se toca', () => {
   const devices = [
     { id: 'a', x: 627, y: 160 },
     { id: 'b', x: 632, y: 150 },

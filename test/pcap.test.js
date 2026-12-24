@@ -163,13 +163,13 @@ test('sin capa de red, el origen y el destino son las MAC', () => {
 
 test('una captura entera no se declara cortada, y una cortada sí', () => {
   const frame = Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x0800), ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.alloc(8))]);
-  const entera = buildCapture([frame, frame]);
+  const whole = buildCapture([frame, frame]);
 
-  assert.equal(decodeCapture(entera).truncated, 0);
+  assert.equal(decodeCapture(whole).truncated, 0);
 
-  const cortada = decodeCapture(entera.slice(0, entera.length - 12));
-  assert.equal(cortada.packets.length, 1, 'el paquete entero se pierde');
-  assert.ok(cortada.truncated > 0, 'el corte no se detectó');
+  const cut = decodeCapture(whole.slice(0, whole.length - 12));
+  assert.equal(cut.packets.length, 1, 'el paquete entero se pierde');
+  assert.ok(cut.truncated > 0, 'el corte no se detectó');
 });
 
 test('sobrevive a un paquete truncado', () => {
@@ -195,10 +195,10 @@ test('cada sección de un pcapng trae sus propias interfaces', () => {
   assert.equal(capture.truncated, 0);
   assert.deepEqual(capture.packets.map((packet) => packet.linkType), [1, 101]);
 
-  const [primero, segundo] = capture.packets.map(dissectPacket);
-  assert.deepEqual(primero.layers.map((layer) => layer.name), ['Ethernet', 'IPv4', 'ICMP']);
-  assert.deepEqual(segundo.layers.map((layer) => layer.name), ['IPv4', 'ICMP']);
-  assert.equal(segundo.source, '172.16.0.1');
+  const [first, second] = capture.packets.map(dissectPacket);
+  assert.deepEqual(first.layers.map((layer) => layer.name), ['Ethernet', 'IPv4', 'ICMP']);
+  assert.deepEqual(second.layers.map((layer) => layer.name), ['IPv4', 'ICMP']);
+  assert.equal(second.source, '172.16.0.1');
 });
 
 test('lee el encabezado que pone Linux al capturar de todas las interfaces', () => {

@@ -22,6 +22,7 @@ const SHELL = [
   '/fonts/mono-500-latin.woff2',
   '/src/app.js',
   '/src/i18n.js',
+  '/src/storage.js',
   '/src/theme.js',
   '/src/logo.js',
   '/src/download.js',

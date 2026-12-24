@@ -12,6 +12,13 @@ export function createElement(tag, className, textContent) {
   return node;
 }
 
+export function createButton(className, label, onClick) {
+  const button = createElement('button', className, label);
+  button.type = 'button';
+  button.addEventListener('click', onClick);
+  return button;
+}
+
 // El mismo símbolo y el mismo color que el equipo tiene en el diagrama.
 export function categoryIcon(category) {
   const icon = document.createElementNS(SVG_NS, 'svg');
@@ -19,19 +26,37 @@ export function categoryIcon(category) {
   icon.setAttribute('class', 'glyph');
   icon.setAttribute('aria-hidden', 'true');
   icon.setAttribute('focusable', 'false');
-  icon.style.setProperty('stroke', `var(--${(CATEGORY_THREADS[category] ?? CATEGORY_THREADS.other)[0]})`);
+  icon.style.setProperty('stroke', `var(--${CATEGORY_THREADS[category][0]})`);
   const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', CATEGORY_GLYPHS[category] ?? CATEGORY_GLYPHS.other);
+  path.setAttribute('d', CATEGORY_GLYPHS[category]);
   icon.append(path);
   return icon;
 }
 
-function definitionList(entries) {
+export function definitionList(entries, valueClass = null) {
   const list = createElement('dl', 'facts');
   for (const [term, value] of entries) {
-    list.append(createElement('dt', null, term), createElement('dd', null, value));
+    list.append(createElement('dt', null, term), createElement('dd', valueClass, value));
   }
   return list;
+}
+
+export function panelHead(kind, title) {
+  const header = createElement('header', 'panel-head');
+  header.append(kind, createElement('h2', 'panel-head__title', title));
+  return header;
+}
+
+// Una fila que filtra al apretarla, y otra vez lo deshace. `data` es el nombre y el valor del
+// atributo con que se la vuelve a encontrar.
+export function pickRow([data, value], pressed, onPick, ...content) {
+  const button = createButton('pick-list__pick', undefined, onPick);
+  button.dataset[data] = value;
+  button.setAttribute('aria-pressed', String(pressed));
+  button.append(...content);
+  const item = createElement('li');
+  item.append(button);
+  return item;
 }
 
 // Una tabla que no entra se desplaza en su recuadro en vez de ensanchar el panel.
@@ -49,7 +74,7 @@ function withPortBreaks(text) {
 
 // Entre 2 textos que se ven separados: sin esto el lector los pega ("192.168.1.15255.255.255.0").
 // Va un espacio duro porque uno común se pierde al armar el texto que se lee.
-function spokenGap(text = ',\u00a0') {
+export function spokenGap(text = ',\u00a0') {
   return createElement('span', 'visually-hidden', text);
 }
 
@@ -197,13 +222,9 @@ function arrow() {
 }
 
 // El vecino es un botón que lo elige: así se recorre la red cable por cable desde el panel.
-function peerName(peer, { onPick, canPick } = {}) {
-  if (!peer) return createElement('span', 'connections__peer', t('panel.unknownPeer'));
-  if (!onPick || !canPick?.(peer)) return createElement('span', 'connections__peer', peer.name);
-  const button = createElement('button', 'connections__peer connections__peer--pick', peer.name);
-  button.type = 'button';
-  button.addEventListener('click', () => onPick(peer.id));
-  return button;
+function peerName(peer, { onPick, canPick }) {
+  if (!peer || !canPick(peer)) return createElement('span', 'connections__peer', peer?.name ?? t('panel.unknownPeer'));
+  return createButton('connections__peer connections__peer--pick', peer.name, () => onPick(peer.id));
 }
 
 // El resultado cambia en su lugar: rehacer el panel le sacaría el foco al selector.
@@ -221,9 +242,7 @@ function pathSection(device, devicesById, picking) {
   const result = createElement('div', 'path__result');
   result.setAttribute('aria-live', 'polite');
   // Fuera de la región que se anuncia: si no, el lector leería el botón como parte del camino.
-  const clear = createElement('button', 'button button--quiet button--small', t('panel.pathClear'));
-  clear.type = 'button';
-  clear.addEventListener('click', () => {
+  const clear = createButton('button button--quiet button--small', t('panel.pathClear'), () => {
     select.value = '';
     onChoose(null);
     show(null);
@@ -284,7 +303,7 @@ function connectionList(device, devicesById, picking) {
   return list;
 }
 
-function section(title, content, action) {
+export function section(title, content, action) {
   const wrapper = createElement('section', 'panel-section');
   const heading = createElement('h3', 'panel-section__title', title);
   if (action) {
@@ -301,12 +320,9 @@ function section(title, content, action) {
 function copyButton(text) {
   if (!navigator.clipboard) return null;
   const wrapper = createElement('span');
-  const button = createElement('button', 'button button--quiet button--small', t('panel.copy'));
-  button.type = 'button';
-  button.setAttribute('aria-label', t('panel.copyConfig'));
   const said = createElement('span', 'visually-hidden');
   said.setAttribute('role', 'status');
-  button.addEventListener('click', async () => {
+  const button = createButton('button button--quiet button--small', t('panel.copy'), async () => {
     try {
       await navigator.clipboard.writeText(text);
       button.textContent = t('panel.copied');
@@ -315,6 +331,7 @@ function copyButton(text) {
       // Sin permiso para el portapapeles el botón queda como estaba.
     }
   });
+  button.setAttribute('aria-label', t('panel.copyConfig'));
   wrapper.append(button, said);
   return wrapper;
 }
@@ -322,20 +339,16 @@ function copyButton(text) {
 export function renderDeviceInspector(container, device, devicesById, picking) {
   container.replaceChildren();
 
-  const header = createElement('header', 'panel-head');
   const kind = createElement('p', 'panel-head__kind panel-head__kind--typed');
   kind.append(categoryIcon(device.category), t(`category.${device.category}`));
-  header.append(
-    kind,
-    createElement('h2', 'panel-head__title', device.name),
-    createElement('p', 'panel-head__about', t(`category.${device.category}.about`)),
-  );
+  const header = panelHead(kind, device.name);
+  header.append(createElement('p', 'panel-head__about', t(`category.${device.category}.about`)));
   container.append(header);
 
   const gateway = device.interfaces.map((entry) => entry.gateway).find(Boolean);
   const identity = [
     [t('panel.model'), device.model || '-'],
-    [t('panel.links'), String(device.links.length)],
+    [t('panel.links'), device.links.length],
   ];
   if (gateway) identity.push([t('panel.gateway'), gateway]);
   for (const vlan of accessVlans(device, devicesById)) {
@@ -347,10 +360,10 @@ export function renderDeviceInspector(container, device, devicesById, picking) {
   }
   if (device.location.length > 0) identity.push([t('panel.location'), device.location.join(' › ')]);
 
-  if (picking?.review?.length > 0) {
+  if (picking.review.length > 0) {
     container.append(section(t('panel.review'), reviewList(picking.review, devicesById, picking, device.id)));
   }
-  if (picking?.change) container.append(section(t('panel.changes'), changeSection(picking.change)));
+  if (picking.change) container.append(section(t('panel.changes'), changeSection(picking.change)));
   container.append(section(t('panel.identity'), definitionList(identity)));
 
   if (device.interfaces.length > 0) {
@@ -374,8 +387,8 @@ export function renderDeviceInspector(container, device, devicesById, picking) {
   }
 
   if (device.links.length > 0) {
-    container.append(section(t('panel.connections'), connectionList(device, devicesById, picking)));
-    if (picking?.path) container.append(section(t('panel.path'), pathSection(device, devicesById, picking)));
+    container.append(section(t('panel.links'), connectionList(device, devicesById, picking)));
+    container.append(section(t('panel.path'), pathSection(device, devicesById, picking)));
   }
 
   if (device.runningConfig.length > 0) {
@@ -415,8 +428,8 @@ function categoryKey(devices, { onFilter, filtering, hidden }) {
     const about = createElement('p', 'key__about', t(`category.${category}.about`));
     about.id = `key-about-${category}`;
 
-    const pickable = onFilter && !hidden?.(category);
-    const row = createElement(pickable ? 'button' : 'div', 'key__row');
+    const pickable = !hidden(category);
+    const row = pickable ? createButton('key__row', undefined, () => onFilter(category)) : createElement('div', 'key__row');
     row.append(
       categoryIcon(category),
       createElement('span', 'key__name', t(`category.${category}`)),
@@ -424,11 +437,9 @@ function categoryKey(devices, { onFilter, filtering, hidden }) {
       createElement('span', 'key__count', String(counts.get(category))),
     );
     if (pickable) {
-      row.type = 'button';
       row.dataset.category = category;
       row.setAttribute('aria-pressed', String(category === filtering));
       row.setAttribute('aria-describedby', about.id);
-      row.addEventListener('click', () => onFilter(category));
     }
     item.append(row, about);
     list.append(item);
@@ -475,11 +486,9 @@ function reviewList(findings, devicesById, picking, currentId) {
       item.append(index % 2 === 0 ? piece : values[piece]());
     });
     item.append(spokenGap('\u00a0'), createElement('span', 'review__fix', t(`review.fix.${finding.kind}`)));
-    if (picking?.onShow) {
-      const show = createElement('button', 'button button--quiet button--small review__show', t('panel.reviewShow'));
-      show.type = 'button';
-      show.addEventListener('click', () => picking.onShow(finding.devices));
-      item.append(show);
+    if (picking.onShow) {
+      item.append(createButton('button button--quiet button--small review__show', t('panel.reviewShow'),
+        () => picking.onShow(finding.devices)));
     }
     list.append(item);
   }
@@ -494,20 +503,13 @@ const AUTOMATIC_IPV4 = '169.254.0.0/16';
 function subnetList(subnets, { onSubnet, subnetFilter }) {
   const list = createElement('ul', 'pick-list');
   for (const { cidr, count } of subnets) {
-    const row = createElement(onSubnet ? 'button' : 'span', 'pick-list__pick');
-    row.append(createElement('span', 'pick-list__text', cidr));
     // La que el equipo se pone solo cuando el DHCP no le contesta: casi siempre es un error.
-    if (cidr === AUTOMATIC_IPV4) row.append(spokenGap(), createElement('span', 'pick-list__note', t('panel.subnetAutomatic')));
-    row.append(spokenGap(), createElement('span', 'pick-list__count', countOf('devices', count)));
-    if (onSubnet) {
-      row.type = 'button';
-      row.dataset.subnet = cidr;
-      row.setAttribute('aria-pressed', String(cidr === subnetFilter));
-      row.addEventListener('click', () => onSubnet(cidr));
-    }
-    const item = createElement('li');
-    item.append(row);
-    list.append(item);
+    const note = cidr === AUTOMATIC_IPV4 ? [spokenGap(), createElement('span', 'pick-list__note', t('panel.subnetAutomatic'))] : [];
+    list.append(pickRow(['subnet', cidr], cidr === subnetFilter, () => onSubnet(cidr),
+      createElement('span', 'pick-list__text', cidr),
+      ...note,
+      spokenGap(),
+      createElement('span', 'pick-list__count', countOf('devices', count))));
   }
   return list;
 }
@@ -546,12 +548,7 @@ function changeSection(change) {
 
 function compareSection(model, compare) {
   const wrapper = createElement('div', 'compare');
-  const button = (label, action) => {
-    const node = createElement('button', 'button button--quiet', label);
-    node.type = 'button';
-    node.addEventListener('click', action);
-    return node;
-  };
+  const button = (label, action) => createButton('button button--quiet', label, action);
 
   if (!compare.result) {
     const actions = createElement('div', 'compare__actions');
@@ -564,12 +561,12 @@ function compareSection(model, compare) {
   const { result } = compare;
   wrapper.append(createElement('p', 'panel-text', t('panel.comparedWith', { name: compare.label })));
   wrapper.append(definitionList([
-    [t('panel.changedDevices'), String(result.changed.size)],
-    [t('panel.addedDevices'), String(result.added.length)],
-    [t('panel.removedDevices'), String(result.removed.length)],
-    [t('panel.addedLinks'), String(result.linksAdded.length)],
-    [t('panel.removedLinks'), String(result.linksRemoved.length)],
-    ...(result.linksMoved.length > 0 ? [[t('panel.movedLinks'), String(result.linksMoved.length)]] : []),
+    [t('panel.changedDevices'), result.changed.size],
+    [t('panel.addedDevices'), result.added.length],
+    [t('panel.removedDevices'), result.removed.length],
+    [t('panel.addedLinks'), result.linksAdded.length],
+    [t('panel.removedLinks'), result.linksRemoved.length],
+    ...(result.linksMoved.length > 0 ? [[t('panel.movedLinks'), result.linksMoved.length]] : []),
   ]));
 
   const touched = [
@@ -621,17 +618,10 @@ function activitySection(pages) {
   return section(t('panel.activity'), wrapper);
 }
 
-export function renderNetworkSummary(container, model, { fileName, variant, onDownload, compare, review, ...filter } = {}) {
-  container.replaceChildren();
-
-  const header = createElement('header', 'panel-head');
-  header.append(
-    createElement('p', 'panel-head__kind', t('panel.summary')),
-    createElement('h2', 'panel-head__title', t('panel.topology')),
-  );
-  container.append(header);
+export function renderNetworkSummary(container, model, { fileName, variant, onDownload, compare, review, ...filter }) {
+  container.replaceChildren(panelHead(createElement('p', 'panel-head__kind', t('panel.summary')), t('panel.topology')));
   if (model.instructions.length > 0) container.append(activitySection(model.instructions));
-  if (review?.findings.length > 0) {
+  if (review.findings.length > 0) {
     const devicesById = new Map(model.devices.map((device) => [device.id, device]));
     const wrapper = createElement('div');
     wrapper.append(createElement('p', 'panel-text', t('panel.reviewAbout')));
@@ -639,9 +629,11 @@ export function renderNetworkSummary(container, model, { fileName, variant, onDo
     wrapper.append(reviewList(review.findings, devicesById, review));
     container.append(section(t('panel.review'), wrapper));
   }
-  if (compare) container.append(compareSection(model, compare));
-  container.append(section(t('panel.inventory'), categoryKey(model.devices, filter)));
-  const subnets = subnetsOf(model.devices.filter((device) => !filter.hidden?.(device.category)));
+  container.append(
+    compareSection(model, compare),
+    section(t('panel.inventory'), categoryKey(model.devices, filter)),
+  );
+  const subnets = subnetsOf(model.devices.filter((device) => !filter.hidden(device.category)));
   if (subnets.length > 0) container.append(section(t('panel.subnets'), subnetList(subnets, filter)));
 
   const description = descriptionOf(model.description);
@@ -649,23 +641,15 @@ export function renderNetworkSummary(container, model, { fileName, variant, onDo
   container.append(section(t('panel.howTo'), createElement('p', 'panel-text', t('panel.howToText'))));
 
   const network = selectVisible(model, false);
-  const facts = [
+  const button = createButton('button button--wide', t('panel.downloadFile'), onDownload);
+  button.title = fileName;
+  const file = createElement('div');
+  file.append(definitionList([
     [t('panel.version'), model.version],
-    [t('panel.devices'), String(network.devices.length)],
-    [t('panel.links'), String(network.links.length)],
-  ];
-  if (variant) facts.splice(1, 0, [t('panel.variant'), t(`variant.${variant}`)]);
-
-  const file = document.createElement('div');
-  file.append(definitionList(facts));
-
-  if (onDownload) {
-    const button = createElement('button', 'button button--wide', t('panel.downloadFile'));
-    button.type = 'button';
-    button.title = fileName || '';
-    button.addEventListener('click', onDownload);
-    file.append(button);
-  }
+    [t('panel.variant'), t(`variant.${variant}`)],
+    [t('panel.devices'), network.devices.length],
+    [t('panel.links'), network.links.length],
+  ]), button);
 
   container.append(section(t('panel.file'), file));
   markScrollable(container);

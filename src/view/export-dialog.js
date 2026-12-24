@@ -1,6 +1,7 @@
 import { getLanguage, t, withLanguage } from '../i18n.js';
 import { download } from '../download.js';
 import { toCsv, toPcap } from '../pcap/encode.js';
+import { recallObject, remember } from '../storage.js';
 import { currentTheme } from '../theme.js';
 import { createExportPreview } from './export-preview.js';
 import {
@@ -23,24 +24,12 @@ const CAPTURE_NOTES = { csv: 'export.csvNote', pcap: 'export.pcapNote' };
 const CHOICES_KEY = 'trenza.export';
 const TOUCH_ONLY = matchMedia('(any-pointer: coarse) and (any-hover: none)');
 
-function readChoices() {
-  try {
-    return JSON.parse(localStorage.getItem(CHOICES_KEY)) || {};
-  } catch {
-    return {};
-  }
-}
-
 function saveChoices(kind, { format, size, guide, transparent }) {
-  try {
-    localStorage.setItem(CHOICES_KEY, JSON.stringify({ ...readChoices(), [kind]: { format, size, guide, transparent } }));
-  } catch {
-    // Sin almacenamiento, el diálogo arranca con lo de siempre.
-  }
+  remember(CHOICES_KEY, JSON.stringify({ ...recallObject(CHOICES_KEY), [kind]: { format, size, guide, transparent } }));
 }
 
 function restoreChoices(form, kind) {
-  const saved = readChoices()[kind];
+  const saved = recallObject(CHOICES_KEY)[kind];
   if (!saved) return;
   const radio = form.querySelector(`.choice__option[data-for="${kind}"] input[value="${saved.format}"]`);
   if (radio) radio.checked = true;
@@ -64,7 +53,7 @@ function requestFrom(elements, state) {
 
 // Las medidas ilegibles no se ofrecen; no se muestran deshabilitadas.
 function updateSizeOptions(elements, state) {
-  const remembered = readChoices()[state.kind]?.size;
+  const remembered = recallObject(CHOICES_KEY)[state.kind]?.size;
   const format = elements.exportForm.elements.format.value;
   const paper = format === 'pdf';
   const guide = elements.exportForm.elements.guide.checked;
@@ -123,10 +112,9 @@ function updateFormatFields(elements, state, preview) {
       : vector ? t('export.svgNote')
         : format === 'pdf' ? t('export.pdfNote') : '';
 
-  const shows = drawing;
-  elements.previewPanel.hidden = !shows;
-  elements.exportDialog.classList.toggle('dialog--wide', shows);
-  if (shows) preview.schedule(state.model, requestFrom(elements, state));
+  elements.previewPanel.hidden = !drawing;
+  elements.exportDialog.classList.toggle('dialog--wide', drawing);
+  if (drawing) preview.schedule(state.model, requestFrom(elements, state));
   else preview.stop();
 }
 
@@ -147,7 +135,7 @@ function exportCapture(state, setStatus, { name, format, scope, language }) {
     ? state.packetTable.getSelection()
     : state.packets;
 
-  const origin = state.packets.length > 0 ? state.packets[0].timestamp : 0;
+  const origin = state.packets[0]?.timestamp ?? 0;
   // El CSV va en el idioma del exporte; el aviso de estado, en el del visor.
   const { blob, written } = format === 'csv'
     ? { blob: withLanguage(language, () => toCsv(packets, { origin })), written: packets.length }
@@ -265,12 +253,7 @@ export function wireExportDialog({ elements, state, setStatus }) {
     setStatus('status.exporting');
 
     if (state.kind === 'capture') {
-      exportCapture(state, setStatus, {
-        name: request.name,
-        format: request.format,
-        scope: elements.exportForm.elements.scope.value,
-        language: request.language,
-      });
+      exportCapture(state, setStatus, { ...request, scope: elements.exportForm.elements.scope.value });
       return;
     }
 

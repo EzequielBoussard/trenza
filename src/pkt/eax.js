@@ -75,15 +75,8 @@ function applyCtr(cipher, initialCounter, data) {
   return output;
 }
 
-function constantTimeEquals(a, b) {
-  if (a.length !== b.length) return false;
-  let difference = 0;
-  for (let i = 0; i < a.length; i++) difference |= a[i] ^ b[i];
-  return difference === 0;
-}
-
 // El tag va al final del mensaje, como lo deja Crypto++ (con lo que Packet Tracer cifra).
-export function decryptTwofishEax(payload, key, nonce, { verifyTag = true } = {}) {
+export function decryptTwofishEax(payload, key, nonce) {
   if (payload.length < BLOCK_SIZE) {
     throw new Error(t('error.eaxShort'));
   }
@@ -96,15 +89,10 @@ export function decryptTwofishEax(payload, key, nonce, { verifyTag = true } = {}
   const nonceMac = omac(cipher, subkeys, 0, nonce);
   const plaintext = applyCtr(cipher, nonceMac, ciphertext);
 
-  if (verifyTag) {
-    const headerMac = omac(cipher, subkeys, 1, new Uint8Array(0));
-    const ciphertextMac = omac(cipher, subkeys, 2, ciphertext);
-    const expected = new Uint8Array(BLOCK_SIZE);
-    for (let i = 0; i < BLOCK_SIZE; i++) expected[i] = nonceMac[i] ^ headerMac[i] ^ ciphertextMac[i];
-    if (!constantTimeEquals(expected, tag)) {
-      throw new Error(t('error.eaxTag'));
-    }
+  const headerMac = omac(cipher, subkeys, 1, new Uint8Array(0));
+  const ciphertextMac = omac(cipher, subkeys, 2, ciphertext);
+  if (tag.some((byte, i) => byte !== (nonceMac[i] ^ headerMac[i] ^ ciphertextMac[i]))) {
+    throw new Error(t('error.eaxTag'));
   }
-
   return plaintext;
 }

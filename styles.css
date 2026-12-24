@@ -232,6 +232,30 @@ body {
   opacity: 1;
 }
 
+/* Rótulos en mayúsculas de la lista, el panel y el diálogo. */
+.field__label,
+.rail__title,
+.panel-head__kind,
+.panel-section__title {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Iconos de trazo; el de cada tipo de equipo toma su color desde el código. */
+.button__icon,
+.zoom__icon,
+.glyph {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .skip {
   position: fixed;
   top: 0.5rem;
@@ -391,18 +415,10 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
   cursor: pointer;
 }
 
-@media (hover: hover) {
-  .icon-button:hover {
-    border-color: var(--orange);
-    color: var(--text);
-  }
-}
-
 /* Luna: un disco con un mordisco (máscara). Sol: sin mordisco y con rayos. */
 .theme-icon {
   width: 18px;
   height: 18px;
-  color: inherit;
 }
 
 .theme-icon__core {
@@ -434,7 +450,7 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
 }
 
 /* Fundido al cambiar de tema o de idioma (crossfade en app.js). Lo compone el navegador como
-   dos imágenes de la página, así que cuesta lo mismo a cualquier tamaño de pantalla. */
+   2 imágenes de la página, así que cuesta lo mismo a cualquier tamaño de pantalla. */
 ::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -477,6 +493,7 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
 }
 
 @media (hover: hover) {
+  .icon-button:hover,
   .language:hover {
     border-color: var(--orange);
     color: var(--text);
@@ -497,15 +514,10 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
 }
 
 @media (hover: hover) {
-  .button:hover:not(:disabled) {
+  .button:hover {
     border-color: var(--orange);
     background: color-mix(in srgb, var(--raised) 88%, var(--text));
   }
-}
-
-.button:disabled {
-  color: var(--text-faint);
-  cursor: not-allowed;
 }
 
 .button--quiet {
@@ -517,11 +529,6 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
   display: none;
   width: 18px;
   height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .button--wide {
@@ -542,7 +549,7 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
 }
 
 @media (hover: hover) {
-  .button--primary:hover:not(:disabled) {
+  .button--primary:hover {
     background: var(--orange-pale);
     border-color: var(--orange-pale);
   }
@@ -709,15 +716,7 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
   border: 0;
 }
 
-.field__label {
-  padding: 0;
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
+.field__label { padding: 0; }
 
 .field__input {
   padding: 0.45rem 0.6rem;
@@ -1048,11 +1047,6 @@ html:not([data-loaded]) .workspace {
   width: 16px;
   height: 16px;
   margin: auto;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 @media (hover: hover) {
@@ -1105,8 +1099,7 @@ html:not([data-loaded]) .workspace {
 }
 
 /* El filtro elegido lleva el color de su cable; los demás apagan la muestra. */
-.legend__item.is-active,
-.legend__item.is-active:hover {
+.legend__item.is-active {
   background: color-mix(in srgb, var(--thread) 22%, transparent);
   box-shadow: inset 0 0 0 1px var(--thread);
   color: var(--text);
@@ -1331,12 +1324,7 @@ body[data-dragging] .dropveil { display: grid; }
 
 .rail__title {
   margin: 0;
-  font-family: var(--font-display);
   font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
 }
 
 .rail__search {
@@ -1441,7 +1429,7 @@ body[data-dragging] .dropveil { display: grid; }
 
 .device-chip .glyph { align-self: center; }
 
-/* Un nombre largo baja de renglón: cortado con puntos, dos equipos parecidos se confunden. */
+/* Un nombre largo baja de renglón: cortado con puntos, 2 equipos parecidos se confunden. */
 .device-chip__name {
   flex: 1;
   min-width: 0;
@@ -1614,7 +1602,7 @@ body[data-dragging] .dropveil { display: grid; }
   transition: opacity 160ms ease-out, transform 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
-.node.is-selected .node__ring {
+.node:is(.is-selected, .is-changed, .is-added) .node__ring {
   opacity: 1;
   transform: scale(1);
 }
@@ -1651,12 +1639,6 @@ body[data-dragging] .dropveil { display: grid; }
 .node.is-dimmed { opacity: 0.22; }
 
 /* Al comparar con otra versión: anillo naranja punteado si cambió, verde si es nuevo. */
-.node.is-changed:not(.is-selected) .node__ring,
-.node.is-added:not(.is-selected) .node__ring {
-  opacity: 1;
-  transform: scale(1);
-}
-
 .node.is-changed:not(.is-selected) .node__ring { stroke-dasharray: 5 4; }
 .node.is-added:not(.is-selected) .node__ring { stroke: var(--green); }
 
@@ -1674,15 +1656,7 @@ body[data-dragging] .dropveil { display: grid; }
   border-bottom: 1px solid var(--line);
 }
 
-.panel-head__kind {
-  margin: 0 0 0.15rem;
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
+.panel-head__kind { margin: 0 0 0.15rem; }
 
 .panel-head__title {
   margin: 0;
@@ -1707,15 +1681,10 @@ body[data-dragging] .dropveil { display: grid; }
 
 .panel-head__action { margin-top: 0.6rem; }
 
-/* Símbolo de cada tipo de equipo, igual al del diagrama; el color lo pone el código. */
 .glyph {
   flex: none;
   width: 1rem;
   height: 1rem;
-  fill: none;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .key {
@@ -1726,27 +1695,33 @@ body[data-dragging] .dropveil { display: grid; }
   list-style: none;
 }
 
-.key__row {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
+/* Filas que filtran al apretarlas: tipos de equipo, redes IP y conversaciones de la captura. */
+.key__row,
+.pick-list__pick {
   width: 100%;
   padding: 0.3rem 0.45rem;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: none;
-  color: var(--text);
+  color: inherit;
   font: inherit;
-  font-size: 0.85rem;
   text-align: start;
 }
 
-button.key__row { cursor: pointer; }
-button.key__row:hover { background: var(--raised); }
-.key__row[aria-pressed='true'] { border-color: var(--line); background: var(--raised); }
+button:is(.key__row, .pick-list__pick) { cursor: pointer; }
+button:is(.key__row, .pick-list__pick):hover { background: var(--raised); }
+:is(.key__row, .pick-list__pick)[aria-pressed='true'] { border-color: var(--line); background: var(--raised); }
 
 @media (pointer: coarse) {
-  .key__row { min-height: 44px; }
+  .key__row,
+  .pick-list__pick { min-height: 44px; }
+}
+
+.key__row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.85rem;
 }
 
 .key__name { flex: 1; font-weight: 500; }
@@ -1770,15 +1745,7 @@ button.key__row:hover { background: var(--raised); }
   border-bottom: 1px solid var(--line-soft);
 }
 
-.panel-section__title {
-  margin: 0 0 0.6rem;
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
+.panel-section__title { margin: 0 0 0.6rem; }
 
 .panel-section__head {
   display: flex;
@@ -2012,7 +1979,7 @@ button.key__row:hover { background: var(--raised); }
 .connections__peer--pick:hover { text-decoration-color: var(--orange); }
 
 @media (pointer: coarse) {
-  .connections__peer--pick { min-width: 2.75rem; min-height: 2.75rem; text-align: left; }
+  .connections__peer--pick { min-width: 2.75rem; min-height: 2.75rem; }
   /* En una frase la medida mínima abre huecos entre las palabras: el relleno agranda el blanco sin mover el texto. */
   .review .connections__peer--pick {
     min-width: 0;
@@ -2036,7 +2003,6 @@ button.key__row:hover { background: var(--raised); }
 .review__item::marker { color: var(--orange); }
 .review__more { list-style: none; color: var(--text-muted); }
 
-/* Redes IP del resumen y conversaciones de la captura: cada fila filtra, como la guía de tipos. */
 .pick-list {
   margin: 0;
   padding: 0;
@@ -2048,23 +2014,8 @@ button.key__row:hover { background: var(--raised); }
 .pick-list__pick {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
   column-gap: 0.75rem;
-  width: 100%;
-  padding: 0.3rem 0.45rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-}
-
-button.pick-list__pick { cursor: pointer; }
-button.pick-list__pick:hover { background: var(--raised); }
-.pick-list__pick[aria-pressed='true'] { border-color: var(--line); background: var(--raised); }
-
-@media (pointer: coarse) {
-  button.pick-list__pick { min-height: 44px; align-content: center; }
 }
 
 .pick-list__text {
@@ -2273,10 +2224,8 @@ button.pick-list__pick:hover { background: var(--raised); }
 
 @media (min-width: 1180.02px) {
   .panel-section--stacked { display: none; }
-}
 
-/* El panel plegado: su columna y su separador se van, y el diagrama se reparte en ese ancho. */
-@media (min-width: 1180.02px) {
+  /* El panel plegado: su columna y su separador se van, y el diagrama se reparte en ese ancho. */
   html[data-wide] body[data-view='network'] .workspace {
     grid-template-columns: var(--rail-width) minmax(0, 1fr);
     grid-template-areas: 'rail stage' 'rail legend';
@@ -2406,7 +2355,6 @@ button.pick-list__pick:hover { background: var(--raised); }
 
   /* Sin min-width: 0 el volcado hexadecimal (500+ px) ensancha toda la página. */
   .panel {
-    max-height: none;
     min-width: 0;
     overflow-y: visible;
     border: 0;

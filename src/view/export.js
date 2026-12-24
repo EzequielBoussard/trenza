@@ -10,6 +10,8 @@ import {
   LABEL_TYPE,
   LAYOUT_STRETCH,
   LEGEND_ENTRIES,
+  byKindAndName,
+  firstAddress,
   frameForNetwork,
   halfLabelWidth,
   hubsStandOut,
@@ -24,7 +26,9 @@ import {
   readPalette,
   roomForLabels,
   selectVisible,
+  spokenName,
   spreadScaleFor,
+  strandsOf,
   threadFor,
   tidiestWidth,
   trayPlan,
@@ -141,9 +145,7 @@ export function cleanExportName(typed, fileName) {
 export function inventoryCsv(model, { showInfrastructure }) {
   const headers = ['csv.device', 'csv.kind', 'panel.model', 'table.interface', 'table.mac', 'table.address', 'table.mask',
     'panel.gateway', 'table.state', 'panel.location'].map((key) => t(key));
-  const collator = new Intl.Collator(undefined, { numeric: true });
-  const devices = [...selectVisible(model, showInfrastructure).devices].sort((a, b) =>
-    CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || collator.compare(a.name, b.name));
+  const devices = [...selectVisible(model, showInfrastructure).devices].sort(byKindAndName);
 
   const rows = devices.flatMap((device) => {
     const own = [device.name, t(`category.${device.category}`), device.model];
@@ -162,10 +164,11 @@ export function inventoryCsv(model, { showInfrastructure }) {
 // necesita para leer el dibujo. Después, los cables.
 function planLegend(context, { devices, links, guide }, availableWidth, chrome) {
   const kinds = new Set(devices.map((device) => device.category));
+  const threads = new Set(links.map(threadFor));
   const entries = [
     ...(guide ? CATEGORY_ORDER.filter((category) => kinds.has(category))
       .map((category) => ({ category, label: t(`category.${category}`) })) : []),
-    ...LEGEND_ENTRIES.filter((entry) => new Set(links.map(threadFor)).has(entry.thread))
+    ...LEGEND_ENTRIES.filter((entry) => threads.has(entry.thread))
       .map((entry) => ({ ...entry, label: t(entry.key) })),
   ];
 
@@ -180,18 +183,19 @@ function planLegend(context, { devices, links, guide }, availableWidth, chrome) 
   return { entries, columns, rows, columnWidth, height: rows * chrome.legendRow };
 }
 
+function strokeLine(context, { x1, y1, x2, y2 }) {
+  context.beginPath();
+  context.moveTo(x1, y1);
+  context.lineTo(x2, y2);
+  context.stroke();
+}
+
 function drawLinks(context, links, positions, palette) {
   context.lineCap = 'round';
   context.lineWidth = 1.4;
 
   for (const link of links) {
-    const from = positions.get(link.from);
-    const to = positions.get(link.to);
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const length = Math.hypot(dx, dy) || 1;
-    const offsetX = (-dy / length) * 1.6;
-    const offsetY = (dx / length) * 1.6;
+    const [solid, pale] = strandsOf(positions.get(link.from), positions.get(link.to));
     const thread = threadFor(link);
 
     context.save();
@@ -201,17 +205,11 @@ function drawLinks(context, links, positions, palette) {
     }
 
     context.strokeStyle = palette[thread];
-    context.beginPath();
-    context.moveTo(from.x + offsetX, from.y + offsetY);
-    context.lineTo(to.x + offsetX, to.y + offsetY);
-    context.stroke();
+    strokeLine(context, solid);
 
     context.strokeStyle = palette[`${thread}-pale`];
     context.globalAlpha *= 0.55;
-    context.beginPath();
-    context.moveTo(from.x - offsetX, from.y - offsetY);
-    context.lineTo(to.x - offsetX, to.y - offsetY);
-    context.stroke();
+    strokeLine(context, pale);
     context.restore();
   }
 }
@@ -220,9 +218,9 @@ function drawNodes(context, devices, positions, palette, labels, hubs) {
   for (const device of devices) {
     const { x, y } = positions.get(device.id);
     const shown = labels.get(device.id);
-    const [outline, symbol] = CATEGORY_THREADS[device.category] || CATEGORY_THREADS.other;
-    const address = device.interfaces.flatMap((entry) => entry.addresses)[0];
-    context.beginGroup?.([device.name, address?.address, t(`category.${device.category}`)].filter(Boolean).join(', '));
+    const [outline, symbol] = CATEGORY_THREADS[device.category];
+    const address = firstAddress(device);
+    context.beginGroup?.(spokenName(device));
 
     context.beginPath();
     context.arc(x, y, 26, 0, Math.PI * 2);
@@ -246,7 +244,7 @@ function drawNodes(context, devices, positions, palette, labels, hubs) {
     context.lineJoin = 'round';
     context.lineCap = 'round';
     context.strokeStyle = palette[symbol];
-    strokeGlyph(context, CATEGORY_GLYPHS[device.category] || CATEGORY_GLYPHS.other);
+    strokeGlyph(context, CATEGORY_GLYPHS[device.category]);
     context.restore();
 
     context.textAlign = 'center';
@@ -262,7 +260,7 @@ function drawNodes(context, devices, positions, palette, labels, hubs) {
     if (address) {
       context.fillStyle = palette['text-muted'];
       context.font = ADDRESS_FONT;
-      haloText(context, address.address, x, y + lines.addressBaseline + shown.offset);
+      haloText(context, address, x, y + lines.addressBaseline + shown.offset);
     }
     context.endGroup?.();
   }
@@ -274,10 +272,7 @@ function drawTray(context, stray, positions, palette, chrome, { left, right, top
   context.strokeStyle = palette.line;
   context.lineWidth = chrome.zoom;
   context.setLineDash([2 * chrome.zoom, 4 * chrome.zoom]);
-  context.beginPath();
-  context.moveTo(left, top);
-  context.lineTo(right, top);
-  context.stroke();
+  strokeLine(context, { x1: left, y1: top, x2: right, y2: top });
   context.setLineDash([]);
 
   context.textAlign = 'left';
@@ -330,24 +325,18 @@ function drawLegend(context, legend, { palette, chrome, left, top }) {
       context.lineWidth = 2;
       context.lineJoin = 'round';
       context.lineCap = 'round';
-      context.strokeStyle = palette[(CATEGORY_THREADS[entry.category] || CATEGORY_THREADS.other)[0]];
-      strokeGlyph(context, CATEGORY_GLYPHS[entry.category] || CATEGORY_GLYPHS.other);
+      context.strokeStyle = palette[CATEGORY_THREADS[entry.category][0]];
+      strokeGlyph(context, CATEGORY_GLYPHS[entry.category]);
       context.restore();
       return;
     }
 
     context.lineWidth = 2 * zoom;
     context.strokeStyle = palette[entry.thread];
-    context.beginPath();
-    context.moveTo(x, y - 3 * zoom);
-    context.lineTo(x + 18 * zoom, y - 3 * zoom);
-    context.stroke();
+    strokeLine(context, { x1: x, y1: y - 3 * zoom, x2: x + 18 * zoom, y2: y - 3 * zoom });
 
     context.strokeStyle = palette[`${entry.thread}-pale`];
-    context.beginPath();
-    context.moveTo(x, y + zoom);
-    context.lineTo(x + 18 * zoom, y + zoom);
-    context.stroke();
+    strokeLine(context, { x1: x, y1: y + zoom, x2: x + 18 * zoom, y2: y + zoom });
   });
 }
 
@@ -530,15 +519,17 @@ function canvasSizeFor(format, size) {
   };
 }
 
-async function renderNetworkToCanvas(model, {
-  showInfrastructure, guide, format, size, transparent, title, palette, language, budget, bounded = true,
-}) {
+async function renderNetworkToCanvas(model, request, budget) {
+  const { format, name: title, size, showInfrastructure, guide, language, theme } = request;
+  const { vector } = EXPORT_FORMATS[format];
+  const transparent = request.transparent && format === 'png';
+  const palette = readPalette(theme);
   await labelFontsReady();
 
   // Dentro de withLanguage también el plan: el ancho de la leyenda depende del idioma.
   return withLanguage(language, () => {
-    const pixels = canvasSizeFor(format, size);
-    const plan = planExport(model, { showInfrastructure, guide, pixels, bounded });
+    const pixels = vector ? null : canvasSizeFor(format, sizeFor(format, size));
+    const plan = planExport(model, { showInfrastructure, guide, pixels, bounded: !vector });
     const { design } = plan;
     // Ajustar al diagrama no puede pasar del techo del lienzo: ahí se achica en vez de fallar.
     const ceiling = pixels ? 1 : Math.min(1, Math.sqrt(MAX_CANVAS_PIXELS / (design.width * design.height)));
@@ -660,33 +651,20 @@ async function buildPdf(canvas, pointsPerPixel, title) {
     chunks.push(bytes);
     position += bytes.length;
   };
-  const startObject = (number) => {
+  const writeObject = (number, ...parts) => {
     offsets[number] = position;
+    for (const part of [`${number} 0 obj\n`, ...parts, '\nendobj\n']) write(part);
   };
 
   write('%PDF-1.4\n');
-
-  startObject(1);
-  write('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-
-  startObject(2);
-  write('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
-
-  startObject(3);
-  write(`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] `
-    + '/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n');
-
-  startObject(4);
-  write(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} `
-    + `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${image.length} >>\nstream\n`);
-  write(image);
-  write('\nendstream\nendobj\n');
-
-  startObject(5);
-  write(`5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);
-
-  startObject(6);
-  write(`6 0 obj\n<< /Title ${pdfText(title)} /Producer ${pdfText(SITE_URL)} >>\nendobj\n`);
+  writeObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  writeObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  writeObject(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] `
+    + '/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  writeObject(4, `<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} `
+    + `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${image.length} >>\nstream\n`, image, '\nendstream');
+  writeObject(5, `<< /Length ${content.length} >>\nstream\n${content}endstream`);
+  writeObject(6, `<< /Title ${pdfText(title)} /Producer ${pdfText(SITE_URL)} >>`);
 
   const xrefPosition = position;
   write('xref\n0 7\n0000000000 65535 f \n');
@@ -699,7 +677,8 @@ async function buildPdf(canvas, pointsPerPixel, title) {
 }
 
 // El SVG va al tamaño natural.
-async function buildSvg(model, { showInfrastructure, guide, transparent, title, palette, language }) {
+async function buildSvg(model, { name: title, showInfrastructure, guide, transparent, language, theme }) {
+  const palette = readPalette(theme);
   await labelFontsReady();
 
   return withLanguage(language, () => {
@@ -721,63 +700,33 @@ async function buildSvg(model, { showInfrastructure, guide, transparent, title, 
 }
 
 function sizeFor(format, choice) {
-  if (choice === 'fit' || !choice) return null;
+  if (choice === 'fit') return null;
   return format === 'pdf' ? PAPER_SIZES[choice] : EXPORT_RESOLUTIONS[choice];
 }
 
 // Devuelve también la medida real, que es lo que distingue 2 resoluciones en la vista previa.
 export async function renderNetworkPreview(model, request, budget) {
-  const { format, name, size: choice, transparent, showInfrastructure, guide, language, theme } = request;
-  const descriptor = EXPORT_FORMATS[format];
-  if (!descriptor) throw new Error(t('error.unknownFormat', { format }));
-
-  const { canvas, plan, width, height, magnify } = await renderNetworkToCanvas(model, {
-    showInfrastructure,
-    guide,
-    format,
-    size: descriptor.vector ? null : sizeFor(format, choice),
-    transparent: transparent && format === 'png',
-    title: name,
-    palette: readPalette(theme),
-    language,
-    budget,
-    bounded: !descriptor.vector,
-  });
-
+  const { canvas, plan, width, height, magnify } = await renderNetworkToCanvas(model, request, budget);
   return { canvas, crowded: plan.crowded, width, height, design: plan.design, magnify };
 }
 
-async function createNetworkExport(model, { format, name, size: choice, transparent, showInfrastructure, guide, language, theme }) {
-  const descriptor = EXPORT_FORMATS[format];
-  if (!descriptor) throw new Error(t('error.unknownFormat', { format }));
+async function createNetworkExport(model, request) {
+  const { format, name, size } = request;
+  const { extension, mime, vector } = EXPORT_FORMATS[format];
+  const fileName = `${name}.${extension}`;
 
-  const palette = readPalette(theme);
-  const fileName = `${name}.${descriptor.extension}`;
-
-  if (descriptor.vector) {
-    const { blob, plan, width, height } = await buildSvg(model, {
-      showInfrastructure, guide, transparent, title: name, palette, language,
-    });
+  if (vector) {
+    const { blob, plan, width, height } = await buildSvg(model, request);
     return { blob, fileName, crowded: plan.crowded, width, height };
   }
 
-  const { canvas, plan } = await renderNetworkToCanvas(model, {
-    showInfrastructure,
-    guide,
-    format,
-    size: sizeFor(format, choice),
-    transparent: transparent && format === 'png',
-    title: name,
-    palette,
-    language,
-  });
-
-  const paper = format === 'pdf' ? PAPER_SIZES[choice] : null;
+  const { canvas, plan } = await renderNetworkToCanvas(model, request);
+  const paper = format === 'pdf' ? PAPER_SIZES[size] : null;
   const pointsPerPixel = paper ? paper.width / canvas.width : 0.75;
 
   const blob = format === 'pdf'
     ? await buildPdf(canvas, pointsPerPixel, name)
-    : await canvasToBlob(canvas, descriptor.mime, format === 'jpg' ? JPEG_QUALITY : undefined);
+    : await canvasToBlob(canvas, mime, format === 'jpg' ? JPEG_QUALITY : undefined);
 
   return {
     blob,
@@ -785,7 +734,7 @@ async function createNetworkExport(model, { format, name, size: choice, transpar
     crowded: plan.crowded,
     width: canvas.width,
     height: canvas.height,
-    paper: paper ? choice : null,
+    paper: paper ? size : null,
   };
 }
 

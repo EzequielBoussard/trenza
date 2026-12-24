@@ -12,12 +12,12 @@ test('una cadena sin marcadores vuelve tal cual', () => {
 
 test('la misma plantilla con valores distintos no se contamina', () => {
   // Lo que se cachea es la plantilla partida; el resultado se arma cada vez.
-  const primero = t('packet.lengths', { source: 51000, destination: 53, length: 40 });
-  const segundo = t('packet.lengths', { source: 40404, destination: 443, length: 8 });
+  const first = t('packet.lengths', { source: 51000, destination: 53, length: 40 });
+  const second = t('packet.lengths', { source: 40404, destination: 443, length: 8 });
 
-  assert.equal(primero, '51000 > 53 len=40');
-  assert.equal(segundo, '40404 > 443 len=8');
-  assert.equal(t('packet.lengths', { source: 51000, destination: 53, length: 40 }), primero);
+  assert.equal(first, '51000 > 53 len=40');
+  assert.equal(second, '40404 > 443 len=8');
+  assert.equal(t('packet.lengths', { source: 51000, destination: 53, length: 40 }), first);
 });
 
 test('un marcador sin valor se deja a la vista en vez de desaparecer', () => {
@@ -72,7 +72,7 @@ test('el inglés de index.html coincide con el diccionario', () => {
 });
 
 // Una clave que falta en un idioma se ve en pantalla como su nombre crudo.
-test('los dos diccionarios tienen las mismas claves', () => {
+test('los 2 diccionarios tienen las mismas claves', () => {
   const source = readFileSync(new URL('../src/i18n.js', import.meta.url), 'utf8');
   const split = source.indexOf('\n  es: {\n');
   const keys = (part) => [...part.matchAll(/^ {4}'([\w.]+)':/gm)].map((match) => match[1]).sort();
