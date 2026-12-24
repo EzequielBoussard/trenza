@@ -40,9 +40,10 @@ export function toPcap(packets) {
 
   let offset = 24;
   for (const packet of usable) {
-    const seconds = Math.floor(packet.timestamp);
-    view.setUint32(offset, seconds, true);
-    view.setUint32(offset + 4, Math.round((packet.timestamp - seconds) * 1e6), true);
+    // Redondear sólo la fracción puede dar 1000000, un segundo que no se suma.
+    const micros = Math.round(packet.timestamp * 1e6);
+    view.setUint32(offset, Math.floor(micros / 1e6), true);
+    view.setUint32(offset + 4, micros % 1e6, true);
     view.setUint32(offset + 8, packet.bytes.length, true);
     view.setUint32(offset + 12, packet.originalLength, true);
     bytes.set(packet.bytes, offset + 16);

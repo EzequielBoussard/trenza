@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setLanguage } from '../src/i18n.js';
 import { decodeCapture } from '../src/pcap/decode.js';
 import { dissectPacket } from '../src/pcap/dissect.js';
+import { toPcap } from '../src/pcap/encode.js';
 
 // Los mensajes que se comparan abajo son los del idioma por defecto.
 setLanguage('en');
@@ -85,6 +86,18 @@ function enhancedPacket(interfaceId, frame) {
 const MAC_CLIENT = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05];
 const MAC_ROUTER = [0x00, 0xaa, 0xbb, 0xcc, 0xdd, 0xee];
 
+function dissectIPv6(nextHeader, payload) {
+  const header = Buffer.alloc(40);
+  header[0] = 0x60;
+  header.writeUInt16BE(payload.length, 4);
+  header[6] = nextHeader;
+  header[7] = 64;
+  Buffer.from('20010db8000000000001000000000000', 'hex').copy(header, 8);
+  Buffer.from('fe800000000000000000000000000001', 'hex').copy(header, 24);
+  const frame = Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x86dd), header, payload]);
+  return dissectPacket(decodeCapture(buildCapture([frame])).packets[0]);
+}
+
 test('lee una captura pcap y disecta TCP sobre IPv4', () => {
   const tcp = Buffer.alloc(20);
   tcp.writeUInt16BE(51000, 0);
@@ -108,17 +121,32 @@ test('lee una captura pcap y disecta TCP sobre IPv4', () => {
 });
 
 test('las direcciones IPv6 se escriben como pide el RFC 5952: el tramo de ceros más largo es "::"', () => {
-  const ipv6 = Buffer.alloc(40);
-  ipv6[0] = 0x60;
-  ipv6[6] = 59;
-  ipv6[7] = 64;
-  Buffer.from('20010db8000000000001000000000000', 'hex').copy(ipv6, 8);
-  Buffer.from('fe800000000000000000000000000001', 'hex').copy(ipv6, 24);
-  const capture = decodeCapture(buildCapture([Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x86dd), ipv6])]));
-
-  const packet = dissectPacket(capture.packets[0]);
+  const packet = dissectIPv6(59, Buffer.alloc(0));
   assert.equal(packet.source, '2001:db8:0:0:1::');
   assert.equal(packet.destination, 'fe80::1');
+});
+
+test('en IPv6 el protocolo es el del mensaje, detrás de los encabezados de extensión', () => {
+  // Así sale todo informe de multidifusión: el aviso para routers va entre IPv6 e ICMPv6.
+  const routerAlert = Buffer.from([58, 0, 5, 2, 0, 0, 1, 0]);
+  const report = dissectIPv6(0, Buffer.concat([routerAlert, Buffer.from([143, 0, 0, 0, 0, 0, 0, 0])]));
+  assert.equal(report.protocol, 'ICMPv6');
+  assert.deepEqual(report.layers.map((layer) => layer.name), ['Ethernet', 'IPv6', 'ICMPv6']);
+  assert.equal(new Map(report.layers[1].fields()).get('Next header'), '0 (HOPOPT)');
+
+  const udp = Buffer.alloc(16);
+  udp.writeUInt16BE(53, 0);
+  udp.writeUInt16BE(16, 4);
+  const fragment = (from, next) => Buffer.from([next, 0, from >> 8, from & 0xff, 0, 0, 0, 1]);
+  assert.equal(dissectIPv6(44, Buffer.concat([fragment(0, 17), udp])).protocol, 'DNS');
+
+  // Lo que sigue a un fragmento del medio son datos, aunque diga que viene otra extensión.
+  const middle = dissectIPv6(44, Buffer.concat([fragment(1448, 60), Buffer.alloc(40, 'a')]));
+  assert.equal(middle.summary, 'Fragment of a larger packet: 40 bytes from byte 1448');
+
+  const cut = dissectIPv6(0, routerAlert.subarray(0, 4));
+  assert.match(cut.summary, /^Truncated packet/);
+  assert.equal(cut.source, '2001:db8:0:0:1::');
 });
 
 test('marca el tiempo relativo entre paquetes', () => {
@@ -161,6 +189,17 @@ test('sin capa de red, el origen y el destino son las MAC', () => {
   assert.match(packet.summary, /not dissected/);
 });
 
+test('en una trama 802.3 el campo del tipo es el largo, y el protocolo sale del encabezado LLC', () => {
+  const read = (...payload) => {
+    const frame = Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, payload.length), Buffer.from(payload)]);
+    const { protocol, layers } = dissectPacket(decodeCapture(buildCapture([frame])).packets[0]);
+    return [protocol, layers[0].fields().at(-1)];
+  };
+  assert.deepEqual(read(0x42, 0x42, 0x03, 0, 0), ['STP', ['Length', 5]]);
+  assert.deepEqual(read(0xaa, 0xaa, 0x03, 0, 0, 0x0c, 0x20, 0x00), ['CDP', ['Length', 8]]);
+  assert.deepEqual(read(0xfe, 0xfe, 0x03), ['LLC', ['Length', 3]]);
+});
+
 test('una captura entera no se declara cortada, y una cortada sí', () => {
   const frame = Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x0800), ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.alloc(8))]);
   const whole = buildCapture([frame, frame]);
@@ -176,6 +215,40 @@ test('sobrevive a un paquete truncado', () => {
   const capture = decodeCapture(buildCapture([Buffer.from([0x00, 0x01, 0x02])]));
   const packet = dissectPacket(capture.packets[0]);
   assert.equal(packet.layers.length, 0);
+});
+
+test('un encabezado cortado se dice, sin direcciones ni puertos inventados, y las capas leídas se pueden abrir', () => {
+  const tcp = Buffer.alloc(20);
+  tcp.writeUInt16BE(80, 0);
+  tcp[12] = 0x50;
+  const frame = Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x0800), ipv4(6, '10.0.0.1', '10.0.0.2', tcp)]);
+  const cutAt = (length) => {
+    const packet = dissectPacket(decodeCapture(buildCapture([frame.subarray(0, length)])).packets[0]);
+    for (const layer of packet.layers) layer.fields();
+    return [packet.source, packet.protocol, packet.layers.map((layer) => layer.name).join(), packet.summary.split(':')[0]];
+  };
+
+  assert.deepEqual(cutAt(14 + 12), ['00:01:02:03:04:05', 'IPv4', 'Ethernet', 'Truncated packet']);
+  assert.deepEqual(cutAt(14 + 20 + 10), ['10.0.0.1', 'TCP', 'Ethernet,IPv4', 'Truncated packet']);
+  assert.deepEqual(cutAt(14 + 20 + 20), ['10.0.0.1', 'HTTP', 'Ethernet,IPv4,TCP', 'TCP 80 > 0 [] len=0']);
+});
+
+test('un fragmento que no es el primero lleva datos del medio: no se leen como puertos ni como tipo de ICMP', () => {
+  const fragment = ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.alloc(40, 'a'));
+  // El desplazamiento va en unidades de 8 bytes.
+  fragment.writeUInt16BE(1480 / 8, 6);
+  const capture = decodeCapture(buildCapture([Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x0800), fragment])]));
+
+  const packet = dissectPacket(capture.packets[0]);
+  assert.equal(packet.protocol, 'ICMP');
+  assert.deepEqual(packet.layers.map((layer) => layer.name), ['Ethernet', 'IPv4']);
+  assert.equal(packet.summary, 'Fragment of a larger packet: 40 bytes from byte 1480');
+});
+
+test('al exportar, una hora que redondea al segundo siguiente pasa entera a ese segundo', async () => {
+  const { blob } = toPcap([{ timestamp: 1700000000.9999997, linkType: 1, originalLength: 4, bytes: new Uint8Array(4) }]);
+  const view = new DataView(await blob.arrayBuffer());
+  assert.deepEqual([view.getUint32(24, true), view.getUint32(28, true)], [1700000001, 0]);
 });
 
 test('cada sección de un pcapng trae sus propias interfaces', () => {

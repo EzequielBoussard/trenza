@@ -343,6 +343,7 @@ const DICTIONARIES = {
     'packet.arpRequest': 'Who has {target}? Tell {sender}',
     'packet.arpReply': '{sender} is at {mac}',
     'packet.icmpGeneric': 'type {type}, code {code}',
+    'packet.fragment': 'Fragment of a larger packet: {bytes} bytes from byte {from}',
     'packet.ipSummary': '{protocol} {bytes} bytes',
 
     'field.sourcePort': 'Source port',
@@ -743,6 +744,7 @@ const DICTIONARIES = {
     'packet.arpRequest': '¿Quién tiene {target}? Avisale a {sender}',
     'packet.arpReply': '{sender} está en {mac}',
     'packet.icmpGeneric': 'tipo {type}, código {code}',
+    'packet.fragment': 'Fragmento de un paquete más grande: {bytes} bytes desde el {from}',
     'packet.ipSummary': '{protocol} {bytes} bytes',
 
     'field.sourcePort': 'Puerto origen',
