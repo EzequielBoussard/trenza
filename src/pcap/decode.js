@@ -12,6 +12,14 @@ const PCAPNG_INTERFACE_DESCRIPTION = 0x00000001;
 const PCAPNG_SIMPLE_PACKET = 0x00000003;
 const PCAPNG_ENHANCED_PACKET = 0x00000006;
 
+// Lo mínimo que mide cada bloque sin datos ni opciones.
+const PCAPNG_MIN_LENGTH = new Map([
+  [PCAPNG_SECTION_HEADER, 28],
+  [PCAPNG_INTERFACE_DESCRIPTION, 20],
+  [PCAPNG_SIMPLE_PACKET, 16],
+  [PCAPNG_ENHANCED_PACKET, 32],
+]);
+
 function readPcap(view, bytes) {
   const magic = view.getUint32(0, false);
   const format = PCAP_MAGICS[magic];
@@ -72,7 +80,7 @@ function readPcapng(view, bytes) {
     }
 
     const blockLength = view.getUint32(offset + 4, little);
-    if (blockLength < 12 || offset + blockLength > bytes.length) break;
+    if (blockLength < (PCAPNG_MIN_LENGTH.get(blockType) ?? 12) || offset + blockLength > bytes.length) break;
     const body = offset + 8;
 
     if (blockType === PCAPNG_INTERFACE_DESCRIPTION) {
@@ -87,6 +95,8 @@ function readPcapng(view, bytes) {
       const low = view.getUint32(body + 8, little);
       const capturedLength = view.getUint32(body + 12, little);
       const originalLength = view.getUint32(body + 16, little);
+      // Si no, el paquete mostraría como propios los bytes de los bloques que siguen.
+      if (capturedLength > blockLength - 32) break;
       const descriptor = interfaces[interfaceId] || { linkType: 1, resolution: 6 };
       const divisor = descriptor.resolution & 0x80
         ? 2 ** (descriptor.resolution & 0x7f)

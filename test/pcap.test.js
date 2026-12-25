@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setLanguage } from '../src/i18n.js';
 import { decodeCapture } from '../src/pcap/decode.js';
 import { dissectPacket } from '../src/pcap/dissect.js';
-import { toPcap } from '../src/pcap/encode.js';
+import { toCsv, toPcap } from '../src/pcap/encode.js';
 
 // Los mensajes que se comparan abajo son los del idioma por defecto.
 setLanguage('en');
@@ -249,6 +249,31 @@ test('al exportar, una hora que redondea al segundo siguiente pasa entera a ese 
   const { blob } = toPcap([{ timestamp: 1700000000.9999997, linkType: 1, originalLength: 4, bytes: new Uint8Array(4) }]);
   const view = new DataView(await blob.arrayBuffer());
   assert.deepEqual([view.getUint32(24, true), view.getUint32(28, true)], [1700000001, 0]);
+});
+
+test('una hora imposible deja su celda vacía en el CSV y no corta el exporte', async () => {
+  const packet = { index: 1, timestamp: 1e15, source: '', destination: '', protocol: 'TCP', originalLength: 4, summary: '' };
+  const blob = toCsv([packet, { ...packet, index: 2, timestamp: 1700000000 }], { origin: 1700000000 });
+  const [, impossible, valid] = (await blob.text()).split('\r\n');
+  assert.equal(impossible, '"1","999998300000000.000000","","","","TCP","4",""');
+  assert.equal(valid, '"2","0.000000","2023-11-14T22:13:20.000Z","","","TCP","4",""');
+});
+
+test('un bloque de pcapng más corto que lo que dice llevar corta la lectura ahí', () => {
+  const frame = Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x0800), ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.alloc(8))]);
+  const overrun = enhancedPacket(0, frame);
+  overrun.writeUInt32LE(frame.length + 40, 20);
+
+  const empty = [0x0a0d0d0a, 0x00000001, 0x00000003, 0x00000006].map((type) => block(type, Buffer.alloc(0)));
+  for (const damaged of [...empty, overrun]) {
+    const rest = Buffer.concat([damaged, enhancedPacket(0, frame)]);
+    for (const tail of [damaged, rest]) {
+      const { packets, truncated } = decodeCapture(new Uint8Array(Buffer.concat([
+        sectionHeader(), interfaceDescription(1), enhancedPacket(0, frame), tail,
+      ])));
+      assert.deepEqual([packets.length, truncated], [1, tail.length]);
+    }
+  }
 });
 
 test('cada sección de un pcapng trae sus propias interfaces', () => {

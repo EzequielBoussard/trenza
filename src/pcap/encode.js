@@ -11,7 +11,8 @@ export function toCsv(packets, { origin }) {
   const rows = packets.map((packet) => [
     packet.index,
     (packet.timestamp - origin).toFixed(6),
-    new Date(packet.timestamp * 1000).toISOString(),
+    // toISOString tira una excepción con una hora imposible; toJSON da null y la celda queda vacía.
+    new Date(packet.timestamp * 1000).toJSON(),
     packet.source,
     packet.destination,
     packet.protocol,
