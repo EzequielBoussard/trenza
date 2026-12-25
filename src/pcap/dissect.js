@@ -70,10 +70,20 @@ const ICMPV4_TYPES = {
 };
 
 const ICMPV6_TYPES = {
+  1: 'icmp.unreachable',
+  2: 'icmp.packetTooBig',
+  3: 'icmp.hopLimitExceeded',
   128: 'icmp.echoRequest',
   129: 'icmp.echoReply',
+  130: 'icmp.multicastQuery',
+  131: 'icmp.multicastReport',
+  132: 'icmp.multicastDone',
+  133: 'icmp.routerSolicitation',
+  134: 'icmp.routerAdvertisement',
   135: 'icmp.neighborSolicitation',
   136: 'icmp.neighborAdvertisement',
+  137: 'icmp.redirect',
+  143: 'icmp.multicastReport',
 };
 
 const TCP_FLAG_NAMES = ['FIN', 'SYN', 'RST', 'PSH', 'ACK', 'URG', 'ECE', 'CWR'];

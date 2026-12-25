@@ -149,6 +149,13 @@ test('en IPv6 el protocolo es el del mensaje, detrás de los encabezados de exte
   assert.equal(cut.source, '2001:db8:0:0:1::');
 });
 
+test('los mensajes de ICMPv6 que usa cualquier red llevan nombre', () => {
+  const names = [1, 2, 3, 130, 131, 132, 133, 134, 137, 143].map((type) => dissectIPv6(58, Buffer.from([type, 0, 0, 0])).summary);
+  assert.deepEqual(names, ['Destination unreachable', 'Packet too big', 'Hop limit exceeded', 'Multicast listener query',
+    'Multicast listener report', 'Multicast listener done', 'Router solicitation', 'Router advertisement', 'Redirect',
+    'Multicast listener report']);
+});
+
 test('marca el tiempo relativo entre paquetes', () => {
   const frame = Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x0800), ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.alloc(8))]);
   const capture = decodeCapture(buildCapture([frame, frame]));
