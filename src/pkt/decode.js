@@ -59,31 +59,59 @@ async function decodeLegacy(bytes) {
 
 const isPackage = (bytes) => bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
 
+const uint64 = (view, at) => Number(view.getBigUint64(at, true));
+
+// Tamaño original, tamaño comprimido y posición de una entrada. En un ZIP64, los que valen 0xffffffff
+// siguen en 64 bits y en ese orden en el campo extra 1.
+function entryFields(view, at) {
+  const fields = [24, 20, 42].map((field) => view.getUint32(at + field, true));
+  if (!fields.includes(0xffffffff)) return fields;
+
+  let extra = at + 46 + view.getUint16(at + 28, true);
+  while (view.getUint16(extra, true) !== 1) extra += 4 + view.getUint16(extra + 2, true);
+  extra += 4;
+  return fields.map((value) => {
+    if (value !== 0xffffffff) return value;
+    extra += 8;
+    return uint64(view, extra - 8);
+  });
+}
+
 // Un .pkz es un ZIP con el .pkt adentro, más los archivos que la red tenga incrustados.
 // Se busca la primera entrada .pkt o .pka en el directorio central.
-async function unpackPackage(bytes) {
+function packedNetwork(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = bytes.length - 22;
-  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
-  if (end < 0) throw new Error(t('error.package'));
+  while (view.getUint32(end, true) !== 0x06054b50) end--;
 
   let at = view.getUint32(end + 16, true);
-  for (let entry = view.getUint16(end + 10, true); entry > 0; entry--) {
-    if (view.getUint32(at, true) !== 0x02014b50) break;
+  // Un ZIP64 tiene otro cierre, con la posición en 64 bits, y un puntero a él justo antes de éste.
+  if (view.getUint32(end - 20, true) === 0x07064b50) at = uint64(view, uint64(view, end - 12) + 48);
+
+  while (view.getUint32(at, true) === 0x02014b50) {
     const method = view.getUint16(at + 10, true);
-    const size = view.getUint32(at + 20, true);
     const nameLength = view.getUint16(at + 28, true);
     const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
 
     if (/\.pk[ta]$/i.test(name) && (method === 0 || method === 8)) {
-      const local = view.getUint32(at + 42, true);
+      const [, size, local] = entryFields(view, at);
       const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-      const data = bytes.subarray(start, start + size);
-      return method === 0 ? data : inflate(data, 'deflate-raw');
+      return { method, data: bytes.subarray(start, start + size) };
     }
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
-  throw new Error(t('error.package'));
+  return null;
+}
+
+async function unpackPackage(bytes) {
+  let entry = null;
+  try {
+    entry = packedNetwork(bytes);
+  } catch {
+    // Una posición cae fuera del archivo: el directorio está dañado.
+  }
+  if (!entry) throw new Error(t('error.package'));
+  return entry.method === 0 ? entry.data : inflate(entry.data, 'deflate-raw');
 }
 
 export async function decodePacketTracerFile(input) {

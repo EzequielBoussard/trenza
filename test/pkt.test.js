@@ -27,6 +27,33 @@ test('un .pkz sin .pkt adentro lo dice', async () => {
   await assert.rejects(decodePacketTracerFile(buildPackage('foto.png', new Uint8Array(40))), /does not contain/);
 });
 
+test('abre un .pkz en ZIP64', async () => {
+  // La posición de red.pkt entra en 32 bits. red.pka tiene todo en 64 y otro campo extra adelante, y el
+  // cierre común no dice dónde empieza el directorio.
+  const archive = Buffer.from('UEsDBC0AAAAIAAAAIQACboN7//////////8HABQAcmVkLnBrdAEAEAAcAAAAAAAAAB4AAAAAAAAAk5GW4k'
+    + 'zoXiqTkv4kXZaNvb6ilt367gZWVsVPbJEAUEsDBC0AAAAIAAAAIQDRGg7+//////////8HABQAcmVkLnBrYQEAEAAlAAAAAAAAACgAAAAAAAAAU1'
+    + 'VRto7cs0Y8N+NtjoigXEpikpzCnPRqhj8MP9ga7mxgZY2YxaoKAFBLAQItAC0AAAAIAAAAIQACboN7//////////8HABQAAAAAAAAAAAAAAAAAAA'
+    + 'ByZWQucGt0AQAQABwAAAAAAAAAHgAAAAAAAABQSwECLQAtAAAACAAAACEA0RoO/v//////////BwAlAAAAAAAAAAAAAAD/////cmVkLnBrYVVUBQ'
+    + 'ABAAAAAAEAGAAlAAAAAAAAACgAAAAAAAAAVwAAAAAAAABQSwYGLAAAAAAAAAAtAC0AAAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAowAAAAAAAAC4AA'
+    + 'AAAAAAAFBLBgcAAAAAWwEAAAAAAAABAAAAUEsFBgAAAAD///////////////8AAA==', 'base64');
+  const read = async () => new TextDecoder().decode((await decodePacketTracerFile(new Uint8Array(archive))).xml);
+  assert.equal(await read(), '<PACKETTRACER5/>');
+
+  archive.write('red.txt', archive.lastIndexOf('red.pkt'));
+  assert.equal(await read(), '<PACKETTRACER5_ACTIVITY/>');
+});
+
+test('un .pkz dañado, con posiciones que caen fuera del archivo, da el mismo aviso', async () => {
+  const whole = buildPackage('red.pkt', buildLegacyFile('<PACKETTRACER5/>'));
+  // Desde el final: dónde empieza el directorio y, en su única entrada, dónde están los datos.
+  for (const field of [22 - 16, 22 + 'red.pkt'.length + 46 - 42]) {
+    const damaged = whole.slice();
+    new DataView(damaged.buffer).setUint32(damaged.length - field, 0x7fffffff, true);
+    await assert.rejects(decodePacketTracerFile(damaged), /does not contain .* or it is damaged/);
+  }
+  await assert.rejects(decodePacketTracerFile(whole.subarray(0, whole.length - 30)), /or it is damaged/);
+});
+
 test('rechaza un archivo que no es de Packet Tracer', async () => {
   const noise = new Uint8Array(512).map((_, index) => (index * 37) % 256);
   await assert.rejects(decodePacketTracerFile(noise), /not a Packet Tracer/);
