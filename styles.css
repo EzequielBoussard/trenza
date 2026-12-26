@@ -2137,7 +2137,10 @@ button:is(.key__row, .pick-list__pick) { cursor: pointer; }
   .sortable { min-width: 44px; min-height: 44px; }
 }
 
-.table--packets tbody { user-select: none; }
+.table--packets tbody {
+  -webkit-user-select: none;
+  user-select: none;
+}
 
 .packet-row { cursor: pointer; }
 

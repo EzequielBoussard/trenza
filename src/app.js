@@ -9,12 +9,12 @@ import { dissectPacket } from './pcap/dissect.js';
 import { TopologyView } from './view/topology.js';
 import { byKindAndName, cablePath, labelFontsReady, selectVisible } from './view/graph.js';
 import {
-  categoryIcon, createButton, createElement, markScrollable, renderDeviceInspector, renderNetworkSummary, spokenGap,
+  categoryIcon, createButton, createElement, isShortcut, markScrollable, renderDeviceInspector, renderNetworkSummary, spokenGap,
 } from './view/inspector.js';
 import {
   PacketTableView, captureBreakdown, conversationKey, fitHexDumps, renderPacketInspector, renderCaptureSummary,
 } from './view/packets.js';
-import { readSourceFromLocation } from './share.js';
+import { bodyOf, readSourceFromLocation } from './share.js';
 import { nextPaint, wireExportDialog } from './view/export-dialog.js';
 import { download } from './download.js';
 import { recall, recallObject, remember } from './storage.js';
@@ -315,7 +315,7 @@ function walkWithArrows(list, selector) {
     const items = [...list.querySelectorAll(selector)];
     const from = items.indexOf(document.activeElement);
     const to = { ArrowDown: from + 1, ArrowUp: from - 1, Home: 0, End: items.length - 1 }[event.key];
-    if (from < 0 || !items[to]) return;
+    if (from < 0 || !items[to] || isShortcut(event)) return;
     event.preventDefault();
     for (const item of items) item.tabIndex = item === items[to] ? 0 : -1;
     items[to].focus();
@@ -849,6 +849,7 @@ function wireFileInput() {
     if (dragDepth === 0) delete document.body.dataset.dragging;
   });
   window.addEventListener('drop', (event) => {
+    if (!carriesFiles(event)) return;
     event.preventDefault();
     dragDepth = 0;
     delete document.body.dataset.dragging;
@@ -890,10 +891,7 @@ async function openExample(kind = 'network') {
   // En /demo el guion de la cabecera ya pidió la red, en paralelo con los módulos.
   const early = kind === 'network' ? window.pendingExample : null;
   window.pendingExample = null;
-  const bytes = (early ?? fetch(path)).then((response) => {
-    if (!response.ok) throw new Error(t('error.httpStatus', { status: response.status }));
-    return response.arrayBuffer();
-  });
+  const bytes = (early ?? fetch(path)).then(bodyOf, () => { throw new Error(t('error.interrupted')); });
   await open(path.split('/').pop(), bytes, { example: true });
   delete button.dataset.busy;
 }
@@ -1014,7 +1012,7 @@ function wireGrip(grip, pane, name, sign, widths) {
   grip.addEventListener('keydown', (event) => {
     const dimension = axis();
     const step = { ArrowRight: 16, ArrowDown: 16, ArrowLeft: -16, ArrowUp: -16 }[event.key];
-    if (!step) return;
+    if (!step || isShortcut(event)) return;
     event.preventDefault();
     resize(dimension, pane.getBoundingClientRect()[dimension] + sign * step);
     save();
@@ -1114,8 +1112,7 @@ function wireActions() {
     // "/" lleva al buscador de la columna, salvo mientras se escribe en otro campo.
     const typing = event.target.closest?.('input, select, textarea, [contenteditable]');
     const search = elements.rail.querySelector('.rail__search');
-    if (event.key === '/' && search && !typing && !event.ctrlKey && !event.metaKey && !event.altKey
-      && !elements.exportDialog.open) {
+    if (event.key === '/' && search && !typing && !isShortcut(event) && !elements.exportDialog.open) {
       event.preventDefault();
       search.focus();
     }

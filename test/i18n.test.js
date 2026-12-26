@@ -71,14 +71,15 @@ test('el inglés de index.html coincide con el diccionario', () => {
   assert.ok(checked >= 39, `sólo se revisaron ${checked}`);
 });
 
-// Una clave que falta en un idioma se ve en pantalla como su nombre crudo.
-test('los 2 diccionarios tienen las mismas claves', () => {
+// Una clave que falta en un idioma se ve en pantalla como su nombre crudo, y un {marcador} mal escrito, tal cual.
+test('los 2 diccionarios tienen las mismas claves, con los mismos marcadores', () => {
   const source = readFileSync(new URL('../src/i18n.js', import.meta.url), 'utf8');
   const split = source.indexOf('\n  es: {\n');
-  const keys = (part) => [...part.matchAll(/^ {4}'([\w.]+)':/gm)].map((match) => match[1]).sort();
-  const english = keys(source.slice(0, split));
+  const entries = (part) => [...part.matchAll(/^ {4}'([^']+)':(.*)$/gm)]
+    .map(([, key, text]) => [key, ...[...new Set(text.match(/\{\w+\}/g))].sort()].join(' ')).sort();
+  const english = entries(source.slice(0, split));
   assert.ok(english.length > 200);
-  assert.deepEqual(keys(source.slice(split)), english);
+  assert.deepEqual(entries(source.slice(split)), english);
 });
 
 test('el aviso de navegador viejo pide las mismas versiones que el README', () => {

@@ -335,6 +335,7 @@ const DICTIONARIES = {
     'error.compareCapture': 'Only networks can be compared: pick a .pkt, .pka or .pkz.',
     'error.unreadable': 'The browser could not read the file: it may be a folder, or it was moved',
     'error.unreachable': 'The server did not answer, or it does not let other sites read the file (CORS)',
+    'error.interrupted': 'The connection failed before the download finished',
 
     'packet.truncated': 'Truncated packet: only the first layers were read',
     'packet.undissected': '{bytes} bytes not dissected',
@@ -748,6 +749,7 @@ const DICTIONARIES = {
     'error.compareCapture': 'Sólo se comparan redes: elegí un .pkt, .pka o .pkz.',
     'error.unreadable': 'El navegador no pudo leer el archivo: puede ser una carpeta, o se movió',
     'error.unreachable': 'El servidor no respondió, o no deja que otros sitios lean el archivo (CORS)',
+    'error.interrupted': 'Se cortó la conexión antes de terminar la descarga',
 
     'packet.truncated': 'Paquete truncado: sólo se leyeron las capas iniciales',
     'packet.undissected': '{bytes} bytes sin desglosar',

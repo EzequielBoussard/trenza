@@ -22,12 +22,12 @@ export async function readSourceFromLocation() {
   } catch {
     throw new Error(t('error.unreachable'));
   }
-  if (!response.ok) throw new Error(t('error.httpStatus', { status: response.status }));
+  return { name: fileNameFrom(url), bytes: await bodyOf(response) };
+}
 
-  return {
-    name: fileNameFrom(url),
-    bytes: await response.arrayBuffer(),
-  };
+export async function bodyOf(response) {
+  if (!response.ok) throw new Error(t('error.httpStatus', { status: response.status }));
+  return response.arrayBuffer().catch(() => { throw new Error(t('error.interrupted')); });
 }
 
 // Con un `%` suelto decodeURIComponent lanza; en ese caso queda el nombre sin decodificar.

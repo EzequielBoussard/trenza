@@ -23,7 +23,7 @@ import {
   trayPositions,
   untidiness,
 } from './graph.js';
-import { createButton, createElement } from './inspector.js';
+import { createButton, createElement, isShortcut } from './inspector.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -374,7 +374,7 @@ export class TopologyView {
         return;
       }
       const step = ARROW_STEPS[event.key];
-      if (step === undefined) return;
+      if (step === undefined || isShortcut(event)) return;
       event.preventDefault();
       this.moveFocus(id, step);
     });
@@ -637,6 +637,7 @@ export class TopologyView {
     });
 
     surface.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
       if (pointers.size === 1) {
@@ -665,6 +666,11 @@ export class TopologyView {
     surface.addEventListener('pointermove', (event) => {
       const last = pointers.get(event.pointerId);
       if (!last) return;
+      // Un menú del sistema se puede tragar el pointerup: con el mouse suelto, el arrastre terminó.
+      if (event.pointerType === 'mouse' && event.buttons === 0) {
+        endDrag(event);
+        return;
+      }
       // Un dedo solo: hacia abajo desplaza la página el navegador; de costado no hace nada, y se
       // explica cómo mover el diagrama.
       if (pointers.size === 1 && origin?.shared) {

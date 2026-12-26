@@ -20,6 +20,9 @@ export function createButton(className, label, onClick) {
   return button;
 }
 
+// Con Alt, Ctrl o Cmd, una flecha es un atajo del navegador: Alt+izquierda vuelve a la página anterior.
+export const isShortcut = (event) => event.altKey || event.ctrlKey || event.metaKey;
+
 // El mismo símbolo y el mismo color que el equipo tiene en el diagrama.
 export function categoryIcon(category) {
   const icon = document.createElementNS(SVG_NS, 'svg');

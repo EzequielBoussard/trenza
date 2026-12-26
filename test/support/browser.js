@@ -288,7 +288,7 @@ async function launchOnce(executable) {
     async close() {
       const closed = new Promise((resolve) => connection.socket.addEventListener('close', resolve, { once: true }));
       await connection.send('Browser.close').catch(() => {});
-      await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 5000))]);
+      await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
       if (child.exitCode === null) child.kill();
       // Edge suelta los archivos del perfil unos cientos de milisegundos después de cerrar.
       for (let attempt = 0; attempt < 50; attempt++) {

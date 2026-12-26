@@ -396,6 +396,26 @@ test('un ejemplo que llega tarde no tapa ni cierra el archivo abierto después, 
   await tab.close();
 });
 
+test('una descarga que falla o se corta a mitad lo dice en el idioma de la interfaz', { skip, timeout: 60000 }, async () => {
+  const tab = await browser.tab({ storage: { 'trenza.language': 'es' } });
+  const status = "document.querySelector('[role=status]').textContent";
+  const failed = "document.querySelector('[role=status]').dataset.tone === 'error'";
+  await tab.open(`${site.url}/`);
+  await tab.evaluate(HOLD_FETCH);
+  await tab.evaluate("document.querySelector('button[data-example=network]').click(); window.fail()");
+  await tab.waitFor(failed);
+  assert.equal(await tab.evaluate(status), 'red-supermercado.pkt: Se cortó la conexión antes de terminar la descarga');
+
+  await tab.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "Response.prototype.arrayBuffer = () => Promise.reject(new TypeError('Failed to fetch'))",
+  });
+  await tab.open(`${site.url}/?src=/showcase/red-supermercado.pkt`);
+  await tab.waitFor(failed);
+  assert.equal(await tab.evaluate(status), 'No se pudo abrir el archivo del enlace: Se cortó la conexión antes de terminar la descarga');
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
 test('una carpeta o un archivo que ya no está se avisa: el navegador no lo puede leer', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab();
   await tab.open(`${site.url}/`);
@@ -607,6 +627,71 @@ test('el zoom con la rueda deja quieto lo que está bajo el puntero', { skip, ti
 
   assert.ok(Math.abs(after.x - (before.x + 12 - 12 * grown)) < 1.5, `se corrió a lo ancho: ${after.x}`);
   assert.ok(Math.abs(after.y - (before.y + 12 - 12 * grown)) < 1.5, `se corrió a lo alto: ${after.y}`);
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
+test('lo que es del navegador sigue siendo suyo: soltar texto, el botón derecho y las flechas con Alt, Ctrl o Cmd', { skip, timeout: 60000 }, async () => {
+  const tab = await browser.tab();
+  // dispatchEvent devuelve false si alguien frenó el evento.
+  const press = `(selector, key, modifier) => {
+    const target = document.querySelector(selector);
+    target.focus();
+    const free = target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, [modifier]: true }));
+    return free && document.activeElement === target;
+  }`;
+  await openFile(tab, 'red.pkt', buildLegacyFile(LAB));
+  assert.deepEqual(await tab.evaluate(`(() => {
+    const press = ${press};
+    const data = new DataTransfer();
+    data.setData('text/plain', 'PC1');
+    const drop = new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true });
+    return [
+      document.querySelector('.rail__search').dispatchEvent(drop),
+      press('.node[tabindex="0"]', 'ArrowRight', 'altKey'),
+      press('.device-chip[tabindex="0"]', 'End', 'ctrlKey'),
+      press('[data-panel-grip]', 'ArrowLeft', 'altKey'),
+    ];
+  })()`), [true, true, true, true]);
+
+  const empty = await tab.evaluate(`(() => {
+    const box = document.querySelector('.topology-viewport').getBoundingClientRect();
+    for (let y = box.top + 90; y < box.bottom; y += 15) {
+      for (let x = box.left + 15; x < box.right; x += 15) {
+        if (!document.elementFromPoint(x, y).closest('.node, .link, .zoom')) return { x, y };
+      }
+    }
+  })()`);
+  const mouse = (type, button, buttons, shift = 0) => tab.send('Input.dispatchMouseEvent',
+    { type, x: empty.x + shift, y: empty.y + shift, button, buttons, clickCount: 1 });
+  const chosen = "document.querySelector('.node.is-selected')?.dataset.id ?? null";
+  const view = "getComputedStyle(document.querySelector('svg.topology')).transform";
+
+  await tab.evaluate("document.querySelector('.device-chip').click()");
+  const selected = await tab.evaluate(chosen);
+  await mouse('mousePressed', 'right', 2);
+  await mouse('mouseReleased', 'right', 0);
+  assert.equal(await tab.evaluate(chosen), selected, 'el botón derecho no suelta el equipo elegido');
+
+  // Un menú del sistema se puede tragar el aviso de que se soltó el botón.
+  const before = await tab.evaluate(view);
+  await mouse('mousePressed', 'left', 1);
+  await mouse('mouseMoved', 'none', 0, 40);
+  assert.equal(await tab.evaluate(view), before, 'sin botón apretado el diagrama no se mueve');
+  await mouse('mouseReleased', 'left', 0, 40);
+  await mouse('mousePressed', 'left', 1);
+  await mouse('mouseMoved', 'left', 1, 40);
+  assert.notEqual(await tab.evaluate(view), before, 'con el botón apretado, sí');
+  await mouse('mouseReleased', 'left', 0, 40);
+
+  await tab.open(`${site.url}/`);
+  await tab.evaluate("document.querySelector('[data-example=capture]').click()");
+  await tab.waitFor("document.querySelectorAll('.packet-row').length === 30");
+  assert.deepEqual(await tab.evaluate(`(() => {
+    const press = ${press};
+    return [press('.packet-row', 'ArrowDown', 'metaKey'), press('[role=grid] th:nth-child(3) button', 'ArrowLeft', 'altKey'),
+      press('.rail [data-conversation]', 'End', 'ctrlKey')];
+  })()`), [true, true, true]);
   assert.deepEqual(tab.problems, []);
   await tab.close();
 });

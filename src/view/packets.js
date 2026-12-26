@@ -1,6 +1,6 @@
 import { linkTypeName, toHexDump } from '../pcap/dissect.js';
 import { parseConversation } from '../pkt/query.js';
-import { createButton, createElement, definitionList, panelHead, pickRow, section, spokenGap } from './inspector.js';
+import { createButton, createElement, definitionList, isShortcut, panelHead, pickRow, section, spokenGap } from './inspector.js';
 import { countOf, getLocale, t } from '../i18n.js';
 
 const PAGE_SIZE = 300;
@@ -342,7 +342,7 @@ export class PacketTableView {
     }
 
     const step = ROW_STEPS[event.key];
-    if (step === undefined) return;
+    if (step === undefined || isShortcut(event)) return;
     event.preventDefault();
     if (event.key === 'ArrowUp' && row.sectionRowIndex === 0) {
       this.headButtons()[this.sort?.column ?? 0].focus();
@@ -359,7 +359,7 @@ export class PacketTableView {
   navigateHead(event) {
     const buttons = this.headButtons();
     const at = buttons.indexOf(event.target);
-    if (at < 0) return;
+    if (at < 0 || isShortcut(event)) return;
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: buttons.length - 1 }[event.key];
     if (to !== undefined) {
       event.preventDefault();
