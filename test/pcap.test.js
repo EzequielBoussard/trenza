@@ -98,6 +98,18 @@ function dissectIPv6(nextHeader, payload) {
   return dissectPacket(decodeCapture(buildCapture([frame])).packets[0]);
 }
 
+const dissectFrame = (etherType, payload) => dissectPacket(decodeCapture(buildCapture([
+  Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, etherType), payload]),
+])).packets[0]);
+
+// El protocolo de un segmento TCP (6) o un datagrama UDP (17) entre esos puertos.
+function service(transport, source, destination) {
+  const header = Buffer.alloc(20);
+  header.writeUInt16BE(source, 0);
+  header.writeUInt16BE(destination, 2);
+  return dissectFrame(0x0800, ipv4(transport, '10.0.0.1', '10.0.0.2', header)).protocol;
+}
+
 test('lee una captura pcap y disecta TCP sobre IPv4', () => {
   const tcp = Buffer.alloc(20);
   tcp.writeUInt16BE(51000, 0);
@@ -150,10 +162,169 @@ test('en IPv6 el protocolo es el del mensaje, detrás de los encabezados de exte
 });
 
 test('los mensajes de ICMPv6 que usa cualquier red llevan nombre', () => {
-  const names = [1, 2, 3, 130, 131, 132, 133, 134, 137, 143].map((type) => dissectIPv6(58, Buffer.from([type, 0, 0, 0])).summary);
-  assert.deepEqual(names, ['Destination unreachable', 'Packet too big', 'Hop limit exceeded', 'Multicast listener query',
+  const names = [2, 3, 4, 130, 131, 132, 133, 134, 137, 143].map((type) => dissectIPv6(58, Buffer.from([type, 0, 0, 0])).summary);
+  assert.deepEqual(names, ['Packet too big', 'Hop limit exceeded', 'Parameter problem', 'Multicast listener query',
     'Multicast listener report', 'Multicast listener done', 'Router solicitation', 'Router advertisement', 'Redirect',
     'Multicast listener report']);
+});
+
+test('un destino inalcanzable dice por qué: el código 13 es el de una lista de acceso', () => {
+  const reason = (code) => {
+    const icmp = dissectFrame(0x0800, ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.from([3, code, 0, 0])));
+    return [icmp.summary, new Map(icmp.layers.at(-1).fields()).get('Code')];
+  };
+  assert.deepEqual(reason(3), ['Destination unreachable (port)', '3 (port)']);
+  assert.deepEqual(reason(13), ['Destination unreachable (blocked by a filter)', '13 (blocked by a filter)']);
+  assert.deepEqual(reason(9), ['Destination unreachable', 9]);
+  // ICMPv6 numera distinto los mismos motivos.
+  assert.equal(dissectIPv6(58, Buffer.from([1, 4, 0, 0])).summary, 'Destination unreachable (port)');
+});
+
+test('los protocolos de un laboratorio y de una red hogareña llevan nombre', () => {
+  const named = (etherType, ...payload) => dissectFrame(etherType, Buffer.from(payload)).protocol;
+  assert.deepEqual([0x88cc, 0x888e, 0x9000, 0x8035].map((type) => named(type, 0, 0)), ['LLDP', '802.1X', 'LOOP', 'RARP']);
+  // En 0x8809 van LACP y otros: lo dice el primer byte.
+  assert.deepEqual([named(0x8809, 1, 1), named(0x8809, 3, 0)], ['LACP', '0x8809']);
+  assert.deepEqual([0x0104, 0x0111].map((type) => named(8, 0xaa, 0xaa, 0x03, 0, 0, 0x0c, type >> 8, type & 0xff)), ['PAgP', 'UDLD']);
+  assert.deepEqual([51, 88, 112].map((number) => dissectFrame(0x0800, ipv4(number, '10.0.0.1', '224.0.0.10', Buffer.alloc(20))).protocol),
+    ['AH', 'EIGRP', 'VRRP']);
+  assert.deepEqual([546, 1812, 1900, 1985, 5353].map((port) => service(17, 50000, port)), ['DHCPv6', 'RADIUS', 'SSDP', 'HSRP', 'mDNS']);
+  assert.deepEqual([service(6, 50000, 443), service(17, 50000, 443)], ['HTTPS', 'QUIC']);
+});
+
+test('el servicio es el mismo en los 2 sentidos: lo dice el puerto más bajo', () => {
+  assert.deepEqual([service(6, 5060, 443), service(6, 443, 5060)], ['HTTPS', 'HTTPS']);
+  assert.deepEqual([service(6, 1025, 8080), service(6, 8080, 1025)], ['HTTP', 'HTTP']);
+});
+
+const u16 = (...values) => Buffer.from(values.flatMap((value) => [value >> 8, value & 0xff]));
+
+// Un mensaje sobre UDP (17) o TCP (6), entre esos puertos.
+function carry(transport, source, destination, payload) {
+  const header = Buffer.alloc(transport === 17 ? 8 : 20);
+  u16(source, destination, transport === 17 ? 8 + payload.length : 0).copy(header);
+  if (transport === 6) header[12] = 0x50;
+  return dissectFrame(0x0800, ipv4(transport, '10.0.0.1', '10.0.0.2', Buffer.concat([header, payload])));
+}
+
+const labels = (name) => Buffer.concat([
+  ...name.split('.').flatMap((label) => [Buffer.from([Buffer.byteLength(label)]), Buffer.from(label)]), Buffer.from([0]),
+]);
+const question = (name, type) => Buffer.concat([labels(name), u16(type, 1)]);
+// `name` ya codificado: suele ser un puntero al nombre de la pregunta, que empieza en el byte 12.
+const record = (name, type, data) => Buffer.concat([name, u16(type, 1, 0, 300, data.length), data]);
+const SAME_NAME = u16(0xc00c);
+const dns = (flags, asked, answered, ...parts) => Buffer.concat([u16(7, flags, asked, answered, 0, 0), ...parts]);
+const summaryOf = (packet) => packet.summary.split(' · ');
+
+test('un DNS dice qué nombre se pregunta y qué dirección se respondió, aunque la respuesta pase por otro nombre', () => {
+  assert.deepEqual(summaryOf(carry(17, 50000, 53, dns(0x0100, 1, 0, question('www.example.com', 1)))),
+    ['Asks for www.example.com (A)', 'UDP 50000 > 53 len=33']);
+
+  const alias = record(SAME_NAME, 5, labels('example.net'));
+  const answer = carry(17, 53, 50000, dns(0x8180, 1, 3, question('www.example.com', 1), alias,
+    record(labels('example.net'), 1, Buffer.from([203, 0, 113, 10])), record(labels('example.net'), 1, Buffer.from([203, 0, 113, 11]))));
+  assert.equal(answer.protocol, 'DNS');
+  assert.equal(summaryOf(answer)[0], 'www.example.com (A): 203.0.113.10, 203.0.113.11');
+  assert.deepEqual(answer.layers.at(-1).fields(), [
+    ['Request', 'www.example.com (A)'],
+    ['Reply', 'www.example.com (CNAME): example.net'],
+    ['Reply', 'example.net (A): 203.0.113.10'],
+    ['Reply', 'example.net (A): 203.0.113.11'],
+  ]);
+
+  const told = (flags, type) => summaryOf(carry(17, 53, 50000, dns(flags, 1, 0, question('nada.example', type))))[0];
+  assert.deepEqual([told(0x8183, 1), told(0x8180, 28), told(0x8182, 1), told(0x8185, 1), told(0x8184, 731)], [
+    'nada.example (A): no such name', 'nada.example (AAAA): no records', 'nada.example (A): the server could not answer',
+    'nada.example (A): the server refused to answer', 'nada.example (TYPE731): error 4',
+  ]);
+});
+
+test('en la red local un DNS trae varios nombres juntos, en UTF-8, y la respuesta va sin la pregunta', () => {
+  const query = carry(17, 5353, 5353, dns(0, 4, 0, ...['a', 'b', 'c', 'd'].map((name) => question(`${name}.local`, 12))));
+  assert.deepEqual([query.protocol, summaryOf(query)[0]], ['mDNS', 'Asks for a.local (PTR), b.local (PTR), c.local (PTR) +1']);
+  const printer = carry(17, 5353, 5353, dns(0x8400, 0, 1, record(labels('_ipp._tcp.local'), 12, labels('Impresión 2.local'))));
+  assert.equal(summaryOf(printer)[0], '_ipp._tcp.local (PTR): Impresión 2.local');
+  // Un carácter de control no llega a la pantalla.
+  assert.equal(summaryOf(carry(17, 50000, 53, dns(0, 1, 0, question('a\nb', 1))))[0], 'Asks for a\ufffdb (A)');
+});
+
+test('un DNS por TCP se lee si el mensaje viene entero en el segmento', () => {
+  const message = dns(0x0100, 1, 0, question('example.com', 252));
+  const whole = Buffer.concat([u16(message.length), message]);
+  assert.equal(summaryOf(carry(6, 50000, 53, whole))[0], 'Asks for example.com (TYPE252)');
+  assert.deepEqual(summaryOf(carry(6, 50000, 53, whole.subarray(0, 20))), ['TCP 50000 > 53 [] len=20']);
+});
+
+test('de un DNS cortado o roto queda lo que dice el transporte', () => {
+  const answer = dns(0x8180, 1, 1, question('example.com', 1), record(SAME_NAME, 1, Buffer.from([203, 0, 113, 10])));
+  for (let length = 0; length < answer.length; length++) {
+    assert.deepEqual(summaryOf(carry(17, 53, 50000, answer.subarray(0, length))), [`UDP 53 > 50000 len=${length}`]);
+  }
+  // Un nombre que se señala a sí mismo no termina nunca.
+  const circular = dns(0x0100, 1, 0, SAME_NAME, u16(1, 1));
+  assert.deepEqual(summaryOf(carry(17, 50000, 53, circular)), ['UDP 50000 > 53 len=18']);
+});
+
+test('un DHCP dice qué hace cada mensaje y qué reparte el servidor', () => {
+  const option = (code, ...value) => Buffer.from([code, value.length, ...value]);
+  const dhcp = (type, { ciaddr = [0, 0, 0, 0], yiaddr = [0, 0, 0, 0] }, ...options) => {
+    const fixed = Buffer.alloc(236);
+    Buffer.from([1, 1, 6]).copy(fixed);
+    Buffer.from([...ciaddr, ...yiaddr]).copy(fixed, 12);
+    Buffer.from(MAC_CLIENT).copy(fixed, 28);
+    return carry(17, 68, 67, Buffer.concat([fixed, Buffer.from([0x63, 0x82, 0x53, 0x63]), option(53, type), ...options, Buffer.from([255])]));
+  };
+  const own = [192, 0, 2, 23];
+  const told = (...message) => summaryOf(dhcp(...message))[0];
+  assert.deepEqual([
+    told(1, {}), told(2, { yiaddr: own }), told(3, {}, option(50, ...own)), told(3, { ciaddr: own }), told(4, {}, option(50, ...own)),
+    told(5, { yiaddr: own }), told(5, { ciaddr: own }), told(6, {}), told(7, { ciaddr: own }), told(8, { ciaddr: own }),
+  ], [
+    'Discover: looks for a DHCP server', 'Offer: proposes 192.0.2.23', 'Request: asks for 192.0.2.23', 'Request: asks for 192.0.2.23',
+    'Decline: 192.0.2.23 is already in use', 'ACK: assigns 192.0.2.23', 'ACK: sends the settings', 'NAK: rejects the request',
+    'Release: gives back 192.0.2.23', 'Inform: asks for the settings, it already has an address',
+  ]);
+
+  const lease = dhcp(5, { yiaddr: own }, Buffer.from([0]), option(1, 255, 255, 255, 0), option(3, 192, 0, 2, 1),
+    option(6, 198, 51, 100, 53, 198, 51, 100, 54), option(51, 0, 1, 0x51, 0x80), option(54, 192, 0, 2, 1), option(12, ...Buffer.from('nb-07')));
+  assert.deepEqual(lease.layers.at(-1).fields(), [
+    ['Type', '5 (ACK)'], ['Client MAC', '00:01:02:03:04:05'], ['Host name', 'nb-07'], ['Client address', '192.0.2.23'],
+    ['Mask', '255.255.255.0'], ['Gateway', '192.0.2.1'], ['DNS', '198.51.100.53, 198.51.100.54'], ['Lease', '24 h'], ['Server', '192.0.2.1'],
+  ]);
+  assert.deepEqual(summaryOf(carry(17, 68, 67, Buffer.alloc(240))), ['UDP 68 > 67 len=240']);
+});
+
+test('una página sin cifrar dice qué se pide y qué se responde, en cualquier puerto', () => {
+  const request = Buffer.from('GET /inicio?x=1 HTTP/1.1\r\nHost: example.com\r\nAccept: */*\r\n\r\ncuerpo: no');
+  const page = carry(6, 50000, 8000, request);
+  assert.deepEqual([page.protocol, summaryOf(page)[0]], ['HTTP', 'GET /inicio?x=1 HTTP/1.1']);
+  assert.match(summaryOf(page)[1], /^TCP 50000 > 8000 /);
+  assert.deepEqual(page.layers.at(-1).fields(), [['Request', 'GET /inicio?x=1 HTTP/1.1'], ['Host', 'example.com'], ['Accept', '*/*']]);
+
+  const reply = carry(6, 80, 50000, Buffer.from('HTTP/1.1 404 Not Found\r\nServer: ngi'));
+  assert.deepEqual(reply.layers.at(-1).fields(), [['Reply', 'HTTP/1.1 404 Not Found'], ['Server', 'ngi']]);
+  const announce = carry(17, 50000, 1900, Buffer.from('M-SEARCH * HTTP/1.1\r\nST: ssdp:all\r\n\r\n'));
+  assert.deepEqual([announce.protocol, summaryOf(announce)[0]], ['SSDP', 'M-SEARCH * HTTP/1.1']);
+
+  // El medio de una descarga puede empezar con las mismas letras.
+  const middle = carry(6, 50000, 8000, Buffer.from('GET ready for the summer\r\n'));
+  assert.deepEqual([middle.protocol, middle.summary], ['TCP', '50000 > 8000 [] len=26']);
+});
+
+test('al abrir una conexión cifrada se lee el nombre del sitio, que viaja sin cifrar', () => {
+  const name = Buffer.from('example.com');
+  const sized = (...parts) => { const body = Buffer.concat(parts); return Buffer.concat([u16(body.length), body]); };
+  const extensions = sized(u16(0x000a), sized(u16(29)), u16(0), sized(sized(Buffer.from([0]), sized(name))));
+  const hello = Buffer.concat([Buffer.from([0x16, 3, 1]), u16(200), Buffer.from([1, 0, 0, 196]), u16(0x0303), Buffer.alloc(32),
+    Buffer.from([0]), sized(u16(0x1301)), Buffer.from([1, 0]), extensions]);
+
+  const open = carry(6, 50000, 443, hello);
+  assert.deepEqual([open.protocol, summaryOf(open)[0]], ['HTTPS', 'Opens an encrypted connection to example.com']);
+  assert.deepEqual(open.layers.at(-1).fields(), [['Type', 'Client Hello'], ['Server', 'example.com']]);
+  assert.equal(carry(6, 50000, 8443, hello).protocol, 'TLS');
+  // El nombre puede quedar en el segmento siguiente.
+  assert.equal(summaryOf(carry(6, 50000, 443, hello.subarray(0, -4)))[0], 'Opens an encrypted connection');
 });
 
 test('marca el tiempo relativo entre paquetes', () => {
@@ -216,6 +387,35 @@ test('una captura entera no se declara cortada, y una cortada sí', () => {
   const cut = decodeCapture(whole.slice(0, whole.length - 12));
   assert.equal(cut.packets.length, 1, 'el paquete entero se pierde');
   assert.ok(cut.truncated > 0, 'el corte no se detectó');
+});
+
+test('el tipo de enlace de un pcap son sus 16 bits de abajo: arriba va el largo del control de errores', () => {
+  const frame = Buffer.concat([ethernet(MAC_ROUTER, MAC_CLIENT, 0x0800), ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.alloc(8))]);
+  const capture = decodeCapture(buildCapture([frame], 0x24000001));
+  assert.equal(capture.linkType, 1);
+  assert.equal(dissectPacket(capture.packets[0]).protocol, 'ICMP');
+});
+
+test('con el largo total en 0, que completa la placa de red, el de los datos sale de la trama', () => {
+  const tcp = Buffer.alloc(120);
+  tcp[12] = 0x50;
+  const packet = ipv4(6, '10.0.0.1', '10.0.0.2', tcp);
+  packet.writeUInt16BE(0, 2);
+  assert.match(dissectFrame(0x0800, packet).summary, /len=100$/);
+});
+
+test('un largo total menor que el encabezado no da un tamaño negativo', () => {
+  const packet = ipv4(89, '10.0.0.1', '224.0.0.5', Buffer.alloc(20));
+  packet.writeUInt16BE(10, 2);
+  assert.equal(dissectFrame(0x0800, packet).summary, 'OSPF 0 bytes');
+});
+
+test('un encabezado IPv4 que dice medir menos de 20 bytes está roto y no se le leen puertos', () => {
+  const packet = ipv4(6, '10.0.0.1', '10.0.0.2', Buffer.alloc(20));
+  packet[0] = 0x42;
+  const { protocol, layers, summary } = dissectFrame(0x0800, packet);
+  assert.deepEqual([protocol, layers.length], ['IPv4', 1]);
+  assert.match(summary, /^Truncated packet/);
 });
 
 test('sobrevive a un paquete truncado', () => {
@@ -327,6 +527,26 @@ test('lee un enlace serie con encapsulado Cisco HDLC', () => {
   const packet = dissectPacket(capture.packets[0]);
   assert.deepEqual(packet.layers.map((layer) => layer.name), ['Cisco HDLC', 'IPv4', 'ICMP']);
   assert.equal(packet.destination, '192.168.3.2');
+});
+
+test('un keepalive de un enlace serie Cisco lleva su nombre', () => {
+  const capture = decodeCapture(buildCapture([Buffer.from([0x8f, 0x00, 0x80, 0x35, 0, 0, 0, 2])], 104));
+  assert.equal(dissectPacket(capture.packets[0]).protocol, 'SLARP');
+});
+
+test('PPP dice qué negocia y lleva IP adentro, solo, en un enlace serie o dentro de Ethernet (PPPoE)', () => {
+  const ip = ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.alloc(8));
+  const read = (linkType, ...parts) => {
+    const { protocol, layers, source } = dissectPacket(decodeCapture(buildCapture([Buffer.concat(parts)], linkType)).packets[0]);
+    return [protocol, layers.map((layer) => layer.name).join(), source];
+  };
+  assert.deepEqual(read(9, Buffer.from([0x00, 0x21]), ip), ['ICMP', 'PPP,IPv4,ICMP', '10.0.0.1']);
+  assert.deepEqual(read(50, Buffer.from([0xff, 0x03, 0xc2, 0x23, 1, 1])), ['CHAP', 'PPP', '']);
+
+  const session = Buffer.from([0x11, 0x00, 0x00, 0x07, 0x00, ip.length + 2, 0x00, 0x21]);
+  assert.deepEqual(read(1, ethernet(MAC_ROUTER, MAC_CLIENT, 0x8864), session, ip), ['ICMP', 'Ethernet,PPPoE,PPP,IPv4,ICMP', '10.0.0.1']);
+  const login = Buffer.from([0x11, 0x00, 0x00, 0x07, 0x00, 0x06, 0xc0, 0x21, 1, 1, 0, 4]);
+  assert.deepEqual(read(1, ethernet(MAC_ROUTER, MAC_CLIENT, 0x8864), login), ['LCP', 'Ethernet,PPPoE,PPP', '00:01:02:03:04:05']);
 });
 
 test('el bucle local de BSD se resuelve por la versión de IP del paquete, sea cual sea la familia', () => {

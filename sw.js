@@ -37,6 +37,8 @@ const SHELL = [
   '/src/pkt/eax.js',
   '/src/pcap/decode.js',
   '/src/pcap/dissect.js',
+  '/src/pcap/messages.js',
+  '/src/pcap/bytes.js',
   '/src/pcap/encode.js',
   '/src/view/topology.js',
   '/src/view/graph.js',

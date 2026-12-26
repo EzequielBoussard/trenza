@@ -24,7 +24,8 @@ function readPcap(view, bytes) {
   const magic = view.getUint32(0, false);
   const format = PCAP_MAGICS[magic];
   const little = format.littleEndian;
-  const linkType = view.getUint32(20, little);
+  // Los 16 bits de arriba dicen si cada trama trae al final su control de errores.
+  const linkType = view.getUint32(20, little) & 0xffff;
 
   const packets = [];
   let offset = 24;

@@ -34,6 +34,7 @@ Con un `.pcap` o `.pcapng`:
 - Lista los paquetes con tiempo, direcciones y protocolo, con filtro y orden por columna.
 - Resume las conversaciones (los pares de direcciones con más paquetes). Elegir una, o un paquete de ella, deja en la tabla sólo esa conversación.
 - Desglosa cada paquete por capas y muestra el volcado hexadecimal. Los protocolos comunes (DHCP, DNS, ARP, ping y otros) traen una línea que dice para qué sirven.
+- Lee los mensajes que viajan sin cifrar: qué nombre pregunta un DNS y qué le contestan, qué dirección ofrece un DHCP, qué página pide un HTTP y con qué servidor se abre una conexión HTTPS.
 - Exporta la captura, o los paquetes seleccionados, como CSV o pcap.
 
 Es sólo un visor: para editar o simular sigue haciendo falta Packet Tracer.

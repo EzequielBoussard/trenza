@@ -1820,13 +1820,13 @@ button:is(.key__row, .pick-list__pick) { cursor: pointer; }
 
 .facts {
   display: grid;
-  grid-template-columns: minmax(6rem, auto) 1fr;
+  grid-template-columns: fit-content(45%) 1fr;
   gap: 0.3rem 1rem;
   margin: 0;
   font-size: 0.82rem;
 }
 
-.facts dt { color: var(--text-faint); }
+.facts dt { min-width: 6rem; color: var(--text-faint); overflow-wrap: anywhere; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .facts__mono { font-family: var(--font-mono); font-size: 0.78rem; }
 

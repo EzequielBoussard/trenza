@@ -29,6 +29,16 @@ test('la captura de ejemplo se lee entera', () => {
   assert.deepEqual([...protocols].sort(), ['ARP', 'DHCP', 'DNS', 'HTTP', 'ICMP', 'NTP']);
 });
 
+test('cada mensaje de la captura de ejemplo dice qué pide y qué recibe la notebook', () => {
+  const { packets } = decodeCapture(showcase('captura-ejemplo.pcap'));
+  const messages = packets.map((packet) => dissectPacket(packet).summary.split(' · ')).filter((parts) => parts.length > 1);
+  assert.deepEqual(messages.map(([message]) => message), [
+    'Discover: looks for a DHCP server', 'Offer: proposes 192.0.2.23', 'Request: asks for 192.0.2.23', 'ACK: assigns 192.0.2.23',
+    'Asks for example.com (A)', 'Asks for example.com (AAAA)', 'example.com (A): 203.0.113.10', 'example.com (AAAA): 2001:db8::10',
+    'GET / HTTP/1.1', 'HTTP/1.1 200 OK',
+  ]);
+});
+
 // El guion de la cabecera arma la misma lista que la imagen; si se desfasan, la precarga
 // baja un archivo que la imagen no usa.
 test('la precarga de la portada pide lo mismo que la imagen', () => {
