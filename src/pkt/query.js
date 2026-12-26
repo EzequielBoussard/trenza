@@ -126,6 +126,12 @@ export function subnetsOf(devices) {
     .map(({ cidr, count }) => ({ cidr, count }));
 }
 
+// La puerta de enlace de un equipo y, si tiene, la de IPv6: "192.168.0.1, FE80::1". El archivo las repite en
+// cada puerto.
+export function gatewaysOf(device) {
+  return ['gateway', 'gateway6'].map((key) => device.interfaces.map((entry) => entry[key]).find(Boolean)).filter(Boolean).join(', ');
+}
+
 // Las VLAN de un equipo sin configuración de VLAN propia: las del puerto de acceso o de voz del
 // switch donde está enchufado.
 export function accessVlans(device, devicesById) {

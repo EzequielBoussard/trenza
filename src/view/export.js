@@ -154,7 +154,8 @@ export function inventoryCsv(model, { showInfrastructure }) {
     const where = device.location.join(' › ');
     const ports = device.interfaces.flatMap((entry) =>
       (entry.addresses.length > 0 ? entry.addresses : [{ address: '', mask: '' }]).map((address) => [
-        entry.name || entry.kind || '', entry.mac || '', address.address, address.mask, entry.gateway || '',
+        entry.name || entry.kind || '', entry.mac || '', address.address, address.mask,
+        (address.address.includes(':') ? entry.gateway6 : entry.gateway) || '',
         t(entry.enabled ? 'table.up' : 'table.down'),
       ]));
     return (ports.length > 0 ? ports : [['', '', '', '', '', '']]).map((port) => [...own, ...port, where]);

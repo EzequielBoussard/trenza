@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   readAccessLists,
+  readDhcpPools,
   readInterfaces,
   readRoutes,
   readRoutingProtocols,
@@ -62,6 +63,38 @@ test('lee las interfaces con su dirección, su descripción y si están apagadas
   assert.deepEqual(interfaces[0].addresses, [{ address: '192.168.1.1', mask: '255.255.255.0' }]);
   assert.equal(interfaces[0].enabled, true);
   assert.equal(interfaces[1].enabled, false, 'shutdown no apagó la interfaz');
+});
+
+test('una dirección que asigna otro queda pendiente, y la de un prefijo delegado se muestra como está escrita', () => {
+  const config = `
+!
+interface GigabitEthernet0/0
+ ip address dhcp
+ ipv6 address dhcp
+!
+interface GigabitEthernet0/1
+ ipv6 address autoconfig
+ ipv6 address FE80::1 link-local
+!
+interface GigabitEthernet0/2
+ ipv6 address ISP-PREFIX ::1/64
+!
+interface GigabitEthernet0/3
+ ipv6 address 2001:db8:3::/64 eui-64
+!
+interface Cellular0
+ ip address negotiated
+!
+`.split('\n');
+  const pending = (address) => ({ address, mask: '', pending: true });
+
+  assert.deepEqual(readInterfaces(config).map((entry) => entry.addresses), [
+    [pending('dhcp'), pending('dhcp')],
+    [pending('autoconfig'), { address: 'FE80::1', mask: '' }],
+    [pending('ISP-PREFIX ::1/64')],
+    [{ address: '2001:db8:3::/64 eui-64', mask: '' }],
+    [pending('negotiated')],
+  ]);
 });
 
 test('las VLAN declaradas en el árbol valen aunque la configuración no las nombre', () => {
@@ -149,10 +182,20 @@ test('un puerto de acceso sin dirección igual cuenta para su VLAN', () => {
 
 test('lee las rutas escritas a mano, incluidas las de IPv6', () => {
   assert.deepEqual(readRoutes(ROUTER), [
-    { destination: '0.0.0.0', mask: '0.0.0.0', via: '200.40.30.1' },
-    { destination: '172.16.0.0', mask: '255.255.0.0', via: '10.0.0.2' },
-    { destination: '2001:db8::/32', mask: '', via: '2001:db8:1::1' },
+    { destination: '0.0.0.0', mask: '0.0.0.0', via: '200.40.30.1', distance: '' },
+    { destination: '172.16.0.0', mask: '255.255.0.0', via: '10.0.0.2', distance: '' },
+    { destination: '2001:db8::/32', mask: '', via: '2001:db8:1::1', distance: '' },
   ]);
+});
+
+test('una ruta conserva la interfaz, el próximo salto y la distancia', () => {
+  const read = (line) => readRoutes([line]).map(({ destination, via, distance }) => [destination, via, distance]);
+
+  assert.deepEqual(read('ip route 0.0.0.0 0.0.0.0 Serial0/0/0 10.0.0.2'), [['0.0.0.0', 'Serial0/0/0 10.0.0.2', '']]);
+  assert.deepEqual(read('ip route 0.0.0.0 0.0.0.0 10.0.0.2 5'), [['0.0.0.0', '10.0.0.2', '5']], 'la de respaldo se confunde con la principal');
+  assert.deepEqual(read('ip route 10.1.0.0 255.255.0.0 GigabitEthernet0/0.10 200'), [['10.1.0.0', 'GigabitEthernet0/0.10', '200']]);
+  assert.deepEqual(read('ipv6 route 2001:db8:2::/64 GigabitEthernet0/1 FE80::2'), [['2001:db8:2::/64', 'GigabitEthernet0/1 FE80::2', '']]);
+  assert.deepEqual(read('ipv6 route FD00:1::/32 GigabitEthernet0/0 FE80::1'), [['FD00:1::/32', 'GigabitEthernet0/0 FE80::1', '']]);
 });
 
 test('una configuración sin VLAN ni rutas no inventa ninguna', () => {
@@ -299,6 +342,87 @@ ipv6 router ospf 20
   assert.deepEqual(protocols[1].networks, ['Serial0/1/0 area 1']);
 });
 
+test('RIPng y EIGRP de IPv6 se activan en cada interfaz, y una con OSPF en los 2 protocolos cuenta en ambos', () => {
+  const config = `
+!
+interface GigabitEthernet0/0
+ ip ospf 1 area 0
+ ipv6 ospf 1 area 0
+ ipv6 rip LAB enable
+ ipv6 rip LAB default-information originate
+!
+interface GigabitEthernet0/1
+ ipv6 eigrp 100
+ ip ospf authentication
+!
+router eigrp 100
+ network 10.0.0.0
+!
+ipv6 router rip LAB
+!
+ipv6 router eigrp 100
+ eigrp router-id 1.1.1.1
+!
+`.split('\n');
+  const protocols = readRoutingProtocols(config, readInterfaces(config));
+
+  assert.deepEqual(protocols.map((entry) => [entry.protocol, entry.id, entry.version, entry.networks]), [
+    ['EIGRP', '100', '', ['10.0.0.0']],
+    ['RIPng', 'LAB', '', ['GigabitEthernet0/0']],
+    ['EIGRPv6', '100', '', ['GigabitEthernet0/1']],
+    ['OSPF', '1', '', ['GigabitEthernet0/0 area 0']],
+    ['OSPF', '1', '3', ['GigabitEthernet0/0 area 0']],
+  ]);
+  assert.equal(protocols[2].routerId, '1.1.1.1');
+});
+
+test('en un ASA la lista se aplica al nombre de la interfaz, que hace de descripción si no hay otra', () => {
+  const config = `
+!
+interface GigabitEthernet1/1
+ nameif outside
+ security-level 0
+ ip address 203.0.113.2 255.255.255.0
+!
+interface GigabitEthernet1/2
+ nameif inside
+ description Red interna
+!
+access-list ENTRADA extended permit tcp any any eq www
+access-group ENTRADA in interface outside
+!
+`.split('\n');
+  const interfaces = readInterfaces(config);
+
+  assert.deepEqual(interfaces.map((entry) => entry.description), ['outside', 'Red interna']);
+  assert.deepEqual(readAccessLists(config, interfaces), [
+    { id: 'ENTRADA', rules: ['extended permit tcp any any eq www'], inbound: ['outside'], outbound: [] },
+  ]);
+});
+
+test('lee los grupos de DHCP de un router', () => {
+  const config = `
+!
+ip dhcp excluded-address 192.168.10.1 192.168.10.9
+!
+ip dhcp pool Ventas
+ network 192.168.10.0 255.255.255.0
+ default-router 192.168.10.1
+ dns-server 192.0.2.53
+ip dhcp pool CAMARAS
+ network 192.168.20.0 255.255.255.0
+!
+router rip
+ network 10.0.0.0
+!
+`.split('\n');
+
+  assert.deepEqual(readDhcpPools(config), [
+    { name: 'Ventas', network: '192.168.10.0', mask: '255.255.255.0', gateway: '192.168.10.1', dns: '192.0.2.53', range: '' },
+    { name: 'CAMARAS', network: '192.168.20.0', mask: '255.255.255.0', gateway: '', dns: '', range: '' },
+  ]);
+});
+
 test('una lista en las líneas vty filtra el acceso remoto y cuenta como aplicada', () => {
   const config = `
 !
@@ -425,6 +549,7 @@ test('comparar 2 versiones de una red encuentra equipos, conexiones, configuraci
     devices: [
       device('s1', 'S1', ['!', 'hostname S1', '!', 'interface FastEthernet0/1', ' switchport mode access', '!', 'interface FastEthernet0/2', '!', 'end']),
       pc('pc1', 'PC1', '192.168.1.10', '192.168.1.1'),
+      { ...device('ap', 'AP'), wifi: 'Default' },
       device('viejo', 'Router viejo'),
     ],
     links: [{ from: 's1', fromPort: 'Fa0/1', to: 'pc1', toPort: 'Fa0' }, { from: 's1', fromPort: 'Fa0/24', to: 'viejo', toPort: 'Gi0/0' }],
@@ -433,6 +558,7 @@ test('comparar 2 versiones de una red encuentra equipos, conexiones, configuraci
     devices: [
       device('s1', 'Switch piso 1', ['!', 'hostname S1', '!', 'interface FastEthernet0/1', ' switchport access vlan 10', ' switchport mode access', '!', 'interface FastEthernet0/2', '!', 'end']),
       pc('pc1', 'PC1', '192.168.1.20', '192.168.1.1'),
+      { ...device('ap', 'AP'), wifi: 'Familia' },
       device('nuevo', 'R2'),
     ],
     links: [{ from: 'pc1', fromPort: 'Fa0', to: 's1', toPort: 'Fa0/1' }, { from: 's1', fromPort: 'Gi0/1', to: 'nuevo', toPort: 'Gi0/0' }],
@@ -441,13 +567,14 @@ test('comparar 2 versiones de una red encuentra equipos, conexiones, configuraci
 
   assert.deepEqual(result.added.map((d) => d.name), ['R2']);
   assert.deepEqual(result.removed.map((d) => d.name), ['Router viejo']);
-  assert.deepEqual([...result.changed.keys()], ['s1', 'pc1']);
+  assert.deepEqual([...result.changed.keys()], ['s1', 'pc1', 'ap']);
   assert.equal(result.changed.get('s1').renamed, 'S1');
   assert.deepEqual(result.changed.get('s1').config, [
     { type: 'context', text: 'interface FastEthernet0/1' },
     { type: 'added', text: ' switchport access vlan 10' },
   ]);
   assert.deepEqual(result.changed.get('pc1').addresses.map((c) => `${c.type} ${c.address}`), ['removed 192.168.1.10', 'added 192.168.1.20']);
+  assert.deepEqual(result.changed.get('ap').addresses, [{ type: 'removed', wifi: 'Default' }, { type: 'added', wifi: 'Familia' }]);
   assert.deepEqual(result.linksAdded.map((l) => `${l.fromPort}-${l.toPort}`), ['Gi0/1-Gi0/0'], 'la misma conexión al revés se contó como nueva');
   assert.deepEqual(result.linksRemoved.map((l) => `${l.fromName} ${l.fromPort} ${l.toName}`), ['S1 Fa0/24 Router viejo']);
 });
@@ -610,9 +737,9 @@ test('un ASA nombra la interfaz antes del destino de la ruta, y un prefijo IPv6 
     'ipv6 route outside ::/0 2001:db8::225',
     'ipv6 route fd00::/8 2001:db8::1',
   ]), [
-    { destination: '0.0.0.0', mask: '0.0.0.0', via: '203.0.113.1' },
-    { destination: '::/0', mask: '', via: '2001:db8::225' },
-    { destination: 'fd00::/8', mask: '', via: '2001:db8::1' },
+    { destination: '0.0.0.0', mask: '0.0.0.0', via: '203.0.113.1', distance: '' },
+    { destination: '::/0', mask: '', via: '2001:db8::225', distance: '' },
+    { destination: 'fd00::/8', mask: '', via: '2001:db8::1', distance: '' },
   ]);
 });
 

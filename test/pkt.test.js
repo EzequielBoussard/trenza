@@ -98,7 +98,12 @@ test('el recorte deja todo lo que se lee y, de cada puerto, sólo eso', () => {
     + '<GATEWAY>10.0.0.254</GATEWAY><RUNNINGCONFIG><LINE>hostname R1</LINE></RUNNINGCONFIG>'
     + '<VLANS><VLAN number="1" name="default"/></VLANS><MODULE><MODEL>HWIC-2T</MODEL><PORT><TYPE>eSerial</TYPE>'
     + '<POWER>true</POWER><MACADDRESS>0001.437B.ED10</MACADDRESS><IP>10.0.0.1</IP><SUBNET>255.0.0.0</SUBNET>'
-    + '<PORT_GATEWAY>10.0.0.254</PORT_GATEWAY></PORT></MODULE></ENGINE><WORKSPACE><LOGICAL><X>1</X><Y>2</Y>'
+    + '<PORT_GATEWAY>10.0.0.254</PORT_GATEWAY><PORT_DHCP_ENABLE>false</PORT_DHCP_ENABLE><IPV6_PORT_GATEWAY>FE80::1</IPV6_PORT_GATEWAY>'
+    + '<IPV6_ADDRESSES><IPV6_ADDRESS><ADDRESS>2001:DB8::1</ADDRESS><PREFIX>64</PREFIX></IPV6_ADDRESS></IPV6_ADDRESSES></PORT></MODULE>'
+    + '<LAN_IP_ADDRESS>192.168.0.1</LAN_IP_ADDRESS><DHCP_SERVER><ENABLED>1</ENABLED><POOLS><POOL><NAME>red</NAME></POOL></POOLS></DHCP_SERVER>'
+    + '<WIRELESS_SERVER><WIRELESS_COMMON><SSID>Familia</SSID></WIRELESS_COMMON></WIRELESS_SERVER>'
+    + '<CAPWAP><WLANS><WLAN_CONFIG><SSID>Visitas</SSID></WLAN_CONFIG></WLANS></CAPWAP>'
+    + '</ENGINE><WORKSPACE><LOGICAL><X>1</X><Y>2</Y>'
     + '</LOGICAL><PHYSICAL>{a}</PHYSICAL></WORKSPACE></DEVICE></DEVICES><LINKS><LINK><TYPE>eCopper</TYPE><CABLE>'
     + '<FROM>1</FROM><TO>2</TO><PORT>Serial0/0/0</PORT><TYPE>eStraightThrough</TYPE><FUNCTIONAL>true</FUNCTIONAL>'
     + '<LENGTH>1</LENGTH></CABLE></LINK></LINKS></NETWORK><PHYSICALWORKSPACE><NODE><UUID_STR>{a}</UUID_STR>'
@@ -108,6 +113,14 @@ test('el recorte deja todo lo que se lee y, de cada puerto, sólo eso', () => {
 
   const full = read.replace('<POWER>', '<BANDWIDTH>100000</BANDWIDTH><IPV6_ENABLED>false</IPV6_ENABLED><POWER>');
   assert.equal(withoutUnread(full), read);
+});
+
+test('de la placa Wi-Fi de un equipo queda sólo el nombre de su red', () => {
+  const xml = (ssid) => `<ENGINE><NAME>PC1</NAME><WIRELESS_CLIENT>\n <WIRELESS_COMMON><NETWORK_MODE>7</NETWORK_MODE>${ssid}</WIRELESS_COMMON>`
+    + '<PROFILES><WIRELESS_PROFILE><SSID>Otra</SSID></WIRELESS_PROFILE></PROFILES></WIRELESS_CLIENT>'
+    + '<CELLULAR_CLIENT><WIRELESS_CLIENT><SSID>celular</SSID></WIRELESS_CLIENT></CELLULAR_CLIENT></ENGINE>';
+  assert.equal(withoutUnread(xml('<SSID>Familia</SSID>')), '<ENGINE><NAME>PC1</NAME><SSID>Familia</SSID></ENGINE>');
+  assert.equal(withoutUnread(xml('<SSID/>')), '<ENGINE><NAME>PC1</NAME><SSID/></ENGINE>', 'el de un perfil guardado no es el que usa');
 });
 
 test('la sangría entre etiquetas se saca; un CDATA y los espacios de un renglón de IOS quedan igual', () => {
@@ -126,4 +139,6 @@ test('los caracteres de control que guarda IOS se escriben como los muestra IOS'
 
 test('las instrucciones pierden estilos y atributos on..., también los que se arman al sacar otros', () => {
   assert.equal(unstyled('<p class=x o onx="1"nclick="y">a</p><sty<style></style>le>p{}</style>'), '<p class=x>a</p>');
+  // En el texto no son atributos: una actividad de programación los usa como variables.
+  assert.equal(unstyled('<p style="color:red">si one = 1 y style = 2</p>'), '<p>si one = 1 y style = 2</p>');
 });

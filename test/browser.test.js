@@ -61,6 +61,9 @@ const tableOf = (title) => `(() => {
   }));
 })()`;
 
+// Los datos de la primera sección del panel: { Model: 'PC-PT', Connections: '1' }.
+const FACTS = "Object.fromEntries([...document.querySelectorAll('.facts dt')].map((term) => [term.textContent, term.nextSibling.textContent]))";
+
 // Cuántos equipos del diagrama tapa lo que flota encima.
 const nodesUnder = (selector) => `(() => {
   const box = document.querySelector('${selector}').getBoundingClientRect();
@@ -141,6 +144,7 @@ test('la red de ejemplo abre en /demo sin errores ni bloqueos de la política', 
   await pick('Pos Inalambrico');
   assert.deepEqual((await tab.evaluate(tableOf('Interfaces'))).map(([port, , state]) => `${port.split(' ')[0]} ${state}`),
     ['Wi-Fi Up', '3G/4G Up', 'Bluetooth Down']);
+  assert.equal((await tab.evaluate(FACTS))['Wi-Fi network'], 'Super Uruguayo WiFi', 'no tiene cables: es lo que la une a la red');
   await pick('Switch 1 Camaras IP');
   assert.equal(await tab.evaluate(tableOf('Interfaces')), null);
   const cabled = await tab.evaluate("[...document.querySelectorAll('.connections__port')].map((port) => port.textContent)");
@@ -335,6 +339,99 @@ test('los equipos sin cables van a una bandeja aparte, sin que una etiqueta de l
   await tab.close();
 });
 
+// Como lo guarda Packet Tracer en un servidor (`gateway` en 0.0.0.0 es el grupo de fábrica).
+const poolXml = ({ enabled = 1, name, network, gateway, range: [start, end], users, dns }) => `<DHCP_SERVER><ENABLED>${enabled}</ENABLED><POOLS><POOL>`
+  + `<NAME>${name}</NAME><NETWORK>${network}</NETWORK><MASK>255.255.255.0</MASK><DEFAULT_ROUTER>${gateway}</DEFAULT_ROUTER>`
+  + `<START_IP>${start}</START_IP><END_IP>${end}</END_IP><DNS_SERVER>${dns}</DNS_SERVER><MAX_USERS>${users}</MAX_USERS></POOL></POOLS></DHCP_SERVER>`;
+
+const wifiXml = (name) => `<WIRELESS_COMMON><NETWORK_MODE>7</NETWORK_MODE><SSID>${name}</SSID></WIRELESS_COMMON>`;
+
+test('un equipo sin IOS muestra IPv6, puertas de enlace, Wi-Fi y DHCP, y un router hogareño su red interna', { skip, timeout: 60000 }, async () => {
+  const home = { name: 'linksysPool', network: '192.168.0.0', gateway: '192.168.0.1', range: ['192.168.0.100', '192.168.0.149'], users: 50, dns: '0.0.0.0' };
+  const factory = { name: 'serverPool', network: '1.0.0.0', gateway: '0.0.0.0', range: ['1.0.0.0', '255.255.255.255'], users: 0, dns: '0.0.0.0' };
+  const server = [factory, { ...factory, name: 'Ventas', network: '192.168.10.0', gateway: '192.168.10.1', dns: '192.0.2.53', range: ['192.168.10.2', '255.255.255.255'] },
+    { ...home, enabled: 0, name: 'Apagado' }];
+  const network = networkXml([
+    deviceXml({
+      id: 'save-ref-id:1', name: 'Casa', type: 'WirelessRouter', model: 'Linksys-WRT300N', x: 300, y: 60,
+      ports: [{ type: 'eCopperEthernet', mac: '0001.6343.A201' }, { type: 'eAccessPointWirelessN', mac: '0001.6343.A202' }],
+      engine: `<LAN_IP_ADDRESS>192.168.0.1</LAN_IP_ADDRESS><LAN_SUBNET_MASK>255.255.255.0</LAN_SUBNET_MASK>${poolXml(home)}`
+        + `<WIRELESS_SERVERS>${['Familia', 'Visitas', 'Familia'].map((name) => `<WIRELESS_SERVER>${wifiXml(name)}</WIRELESS_SERVER>`).join('')}</WIRELESS_SERVERS>`,
+    }),
+    deviceXml({
+      id: 'save-ref-id:2', name: 'PC1', type: 'Pc', model: 'PC-PT', x: 150, y: 340, ports: [{
+        type: 'eCopperFastEthernet', ip: '192.168.0.100', mask: '255.255.255.0',
+        xml: '<PORT_GATEWAY>192.168.0.1</PORT_GATEWAY><PORT_DHCP_ENABLE>true</PORT_DHCP_ENABLE><IPV6_PORT_GATEWAY>FE80::1</IPV6_PORT_GATEWAY>'
+          + '<IPV6_ADDRESSES><IPV6_ADDRESS><ADDRESS>2001:DB8:1::10</ADDRESS><PREFIX>64</PREFIX><TYPE>0</TYPE></IPV6_ADDRESS></IPV6_ADDRESSES>',
+      }],
+      // Toda computadora trae el nombre de fábrica, tenga o no placa Wi-Fi.
+      engine: `<WIRELESS_CLIENT>${wifiXml('Default')}</WIRELESS_CLIENT>`,
+    }),
+    // Sin respuesta del DHCP, y con una IPv4 en el campo de la puerta de enlace IPv6, como las tablets.
+    deviceXml({
+      id: 'save-ref-id:3', name: 'Tablet', type: 'TabletPC', model: 'TabletPC-PT', x: 450, y: 340,
+      engine: `<WIRELESS_CLIENT>${wifiXml('Familia')}</WIRELESS_CLIENT>`,
+      ports: [
+        { type: 'eHostWirelessN', mac: '0001.6343.A203', xml: '<PORT_DHCP_ENABLE>true</PORT_DHCP_ENABLE><IPV6_PORT_GATEWAY>172.16.1.1</IPV6_PORT_GATEWAY>' },
+        // Apagado no pide dirección, aunque esté configurado para eso.
+        { type: 'eBluetooth', mac: '0001.6343.A204', xml: '<POWER>false</POWER><PORT_DHCP_ENABLE>true</PORT_DHCP_ENABLE>' },
+        // Las interfaces de un controlador de Wi-Fi son las únicas con nombre propio.
+        { type: 'eWlcInterface', mac: '0001.6343.A205', ip: '10.0.0.2', mask: '255.0.0.0', xml: '<NAME>management</NAME>' },
+      ],
+    }),
+    deviceXml({
+      id: 'save-ref-id:4', name: 'Servidor', type: 'Server', model: 'Server-PT', x: 600, y: 60,
+      engine: `<DHCP_SERVERS><ASSOCIATED_PORTS>${server.map((pool) => `<ASSOCIATED_PORT>${poolXml(pool)}</ASSOCIATED_PORT>`).join('')}</ASSOCIATED_PORTS></DHCP_SERVERS>`,
+    }),
+  ], [linkXml('save-ref-id:1', 'Ethernet 1', 'save-ref-id:2', 'FastEthernet0')]);
+  const tab = await browser.tab({ width: 1366, height: 768 });
+  await openFile(tab, 'casa.pkt', buildLegacyFile(network));
+  const pick = async (name) => {
+    await tab.evaluate(`[...document.querySelectorAll('.device-chip')].find((chip) => chip.textContent.startsWith('${name}')).click()`);
+    await tab.waitFor(`document.querySelector('.panel-head__title')?.textContent === '${name}'`);
+  };
+
+  await pick('PC1');
+  assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [
+    ['FastEthernet', '192.168.0.100 (255.255.255.0 · DHCP)', 'Up'], ['FastEthernet', '2001:DB8:1::10/64', 'Up'],
+  ]);
+  const wired = await tab.evaluate(FACTS);
+  assert.deepEqual([wired.Gateway, wired['Wi-Fi network']], ['192.168.0.1, FE80::1', undefined]);
+  assert.equal(await tab.evaluate(tableOf('DHCP')), null);
+
+  await pick('Tablet');
+  assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [
+    ['Wi-Fi (0001.6343.A203)', 'dhcp', 'Up'], ['Bluetooth (0001.6343.A204)', '-', 'Down'], ['management (0001.6343.A205)', '10.0.0.2 (255.0.0.0)', 'Up'],
+  ]);
+  const wireless = await tab.evaluate(FACTS);
+  assert.deepEqual([wireless.Gateway, wireless['Wi-Fi network']], [undefined, 'Familia']);
+
+  await pick('Casa');
+  assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [
+    ['Ethernet (0001.6343.A201)', '-', 'Up'], ['Wi-Fi (0001.6343.A202)', '-', 'Up'], ['LAN', '192.168.0.1 (255.255.255.0)', 'Up'],
+  ]);
+  assert.equal((await tab.evaluate(FACTS))['Wi-Fi network'], 'Familia, Visitas');
+  assert.deepEqual(await tab.evaluate(tableOf('DHCP')), [['linksysPool', '192.168.0.0/24 (192.168.0.100 - 192.168.0.149)', '192.168.0.1']]);
+
+  await pick('Servidor');
+  assert.deepEqual(await tab.evaluate(tableOf('DHCP')), [['Ventas', '192.168.10.0/24 (192.168.10.2)', '192.168.10.1 (DNS 192.0.2.53)']]);
+
+  // En el diagrama va la primera dirección que se conoce, y el buscador encuentra también la IPv6.
+  assert.deepEqual(await tab.evaluate("[...document.querySelectorAll('svg.topology .node')].map((node) => node.getAttribute('aria-label')).sort()"), [
+    'Casa, 192.168.0.1, Router', 'PC1, 192.168.0.100, User device', 'Servidor, Server', 'Tablet, 10.0.0.2, User device',
+  ]);
+  const found = (text) => tab.evaluate(`(() => {
+    const search = document.querySelector('.rail input[type=search]');
+    search.value = '${text}';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    return [...document.querySelectorAll('.device-chip')].filter((chip) => chip.offsetParent).map((chip) => chip.textContent.split(/[\\s,]/)[0]);
+  })()`);
+  assert.deepEqual(await found('2001:db8:1::/64'), ['PC1']);
+  assert.deepEqual(await found('familia'), ['Casa', 'Tablet'], 'por el nombre de la red Wi-Fi');
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
 test('un archivo que no abre vuelve a la portada con el aviso', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab();
   await tab.open(`${site.url}/`);
@@ -517,7 +614,7 @@ test('la tabla de interfaces nombra cada puerto y los cables van por orden de pu
     deviceXml({
       id: 'save-ref-id:1', name: 'S1', type: 'Switch', model: '2950-24', x: 300, y: 200,
       config: [
-        'hostname S1', 'interface FastEthernet0/1', '!', 'interface FastEthernet0/2', ' shutdown', '!',
+        'hostname S1', 'interface FastEthernet0/1', '!', 'interface FastEthernet0/2', ' description Sala 2', ' shutdown', '!',
         'interface FastEthernet0/10', '!', 'interface Vlan1', ' no ip address', ' shutdown', '!',
       ],
       ports: [fast('0001.0000.0001'), fast('0001.0000.0002'), fast('0001.0000.0003')],
@@ -548,7 +645,7 @@ test('la tabla de interfaces nombra cada puerto y los cables van por orden de pu
 
   // Del switch, sólo lo que dice algo: ni las MAC de sus puertos ni el Vlan1 apagado de fábrica.
   await pick('S1');
-  assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [['FastEthernet0/2', '-', 'Down']]);
+  assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [['FastEthernet0/2 (Sala 2)', '-', 'Down']]);
   assert.deepEqual(await tab.evaluate("[...document.querySelectorAll('.connections__port')].map((port) => port.textContent)"),
     ['FastEthernet0/2', 'FastEthernet0/10']);
 

@@ -7,6 +7,7 @@ import {
   LABEL_TYPE,
   LAYOUT_STRETCH,
   cablePath,
+  firstAddress,
   frameForNetwork,
   hubsStandOut,
   labelLinesOf,
@@ -80,6 +81,16 @@ test('un equipo solo usa su renglón de siempre y no se roza con su propio icono
 
   assert.equal(plan.get('a').offset, 0);
   assert.equal(plan.get('a').crowded, false);
+});
+
+test('la etiqueta lleva la primera dirección que dice en qué red está el equipo', () => {
+  const label = (...addresses) => firstAddress({ interfaces: addresses.map((own) => ({ addresses: [{ mask: '', ...own }] })) });
+  assert.equal(label({ address: 'dhcp', pending: true }, { address: '10.0.0.5' }), '10.0.0.5');
+  assert.equal(label({ address: 'FE80::1 link-local' }, { address: '2001:db8:1::/64 eui-64' }), '2001:db8:1::/64');
+  assert.equal(label({ address: '169.254.8.1' }, { address: '10.0.0.5' }), '10.0.0.5');
+  // Si no hay otra, la del enlace es mejor que nada.
+  assert.equal(label({ address: 'FE80::1 link-local' }), 'FE80::1');
+  assert.equal(label({ address: 'dhcp', pending: true }), '');
 });
 
 test('el estirado del reparto tiene tope', () => {

@@ -14,9 +14,10 @@ Con un `.pkt`, `.pka` o `.pkz`:
 
 - Dibuja la topología lógica con las posiciones guardadas en el archivo.
 - Explica en una frase qué es cada tipo de equipo, con el mismo símbolo que en el diagrama. Elegir un tipo deja a la vista sólo esos equipos.
-- Muestra de cada equipo sus interfaces y direcciones, VLAN, rutas estáticas, protocolos de enrutamiento (RIP, OSPF, EIGRP), listas de acceso y dónde están aplicadas, su ubicación en la vista física y la `running-config`, que se puede copiar. De las VLAN muestra también la de voz y la nativa de cada tronco, y en una computadora, la del puerto del switch donde está enchufada.
+- Muestra de cada equipo las interfaces y direcciones (también IPv6 y las que asignó un DHCP), la red Wi-Fi, las VLAN, las rutas estáticas, RIP, OSPF y EIGRP, las listas de acceso y dónde están aplicadas, las redes que reparte por DHCP y su ubicación en la vista física. La `running-config` se puede copiar.
+- De las VLAN muestra también la de voz y la nativa de cada tronco, y en una computadora, la del puerto del switch donde está enchufada.
 - Cada cable dice qué equipos y puertos une, de qué tipo es y cuánto mide. En el panel, el equipo del otro lado de cada conexión se elige con un clic.
-- Busca equipos por nombre, tipo, dirección, subred (`192.168.1.0/24`), VLAN (`vlan 10`) o MAC (en el formato de una captura o en el de IOS), y apaga en el diagrama los que no coinciden. En una VLAN entran también los equipos enchufados a sus puertos de acceso.
+- Busca equipos por nombre, tipo, dirección, subred (`192.168.1.0/24`), VLAN (`vlan 10`), red Wi-Fi o MAC (en el formato de una captura o en el de IOS), y apaga en el diagrama los que no coinciden. En una VLAN entran también los equipos enchufados a sus puertos de acceso.
 - Señala errores frecuentes de configuración, sin simular la red: direcciones repetidas, puertas de enlace fuera de la red del equipo o que ningún equipo tiene, puertos apagados con un cable conectado, cables entre interfaces de redes distintas y equipos sin respuesta del DHCP. Cada aviso dice cómo se suele arreglar y puede mostrar sus equipos en el diagrama, que además los marca.
 - Lista las redes IP con cuántos equipos tiene cada una, y elegir una deja a la vista sólo esos.
 - Muestra el camino por cables entre 2 equipos, con el puerto por el que entra y sale en cada uno.

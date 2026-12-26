@@ -2,7 +2,7 @@ import { countOf, getLocale, t } from '../i18n.js';
 import { CATEGORY_GLYPHS, CATEGORY_ORDER, CATEGORY_THREADS, selectVisible } from './graph.js';
 import { renderRichText } from './rich-text.js';
 import { differenceCount } from '../pkt/compare.js';
-import { accessVlans, subnetsOf } from '../pkt/query.js';
+import { accessVlans, gatewaysOf, networkOf, subnetsOf } from '../pkt/query.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -70,10 +70,11 @@ function scrollable(table) {
   return wrapper;
 }
 
-// GigabitEthernet0/0.10 no tiene dónde cortar: se corta antes del número, nunca en la palabra.
-function withPortBreaks(text) {
-  return text.split(/(?<=[a-z]{3})(?=[0-9])/i)
-    .flatMap((part, index) => (index === 0 ? [part] : [document.createElement('wbr'), part]));
+// GigabitEthernet0/0.10 y una IPv6 entera no tienen dónde cortar: se corta antes del número del puerto o
+// después de un ":", nunca en la palabra.
+function withBreaks(text) {
+  const parts = text.match(text.includes(':') ? /[^]*?:(?=[^:])|[^]+/g : /[^]*?[a-z]{3}(?=[0-9])|[^]+/gi) ?? [];
+  return parts.flatMap((part, index) => (index === 0 ? [part] : [document.createElement('wbr'), part]));
 }
 
 // Entre 2 textos que se ven separados: sin esto el lector los pega ("192.168.1.15255.255.255.0").
@@ -100,14 +101,13 @@ function dataTable(headings, rows) {
   const body = createElement('tbody');
   for (const cells of rows) {
     const row = createElement('tr');
-    for (const { text, sub, mono, wrap, lines, title } of cells) {
+    for (const { text, sub, mono, wrap, lines } of cells) {
       const className = [mono && 'table__mono', wrap && 'table__wrap', lines && 'table__lines']
         .filter(Boolean).join(' ');
       const cell = createElement('td', className || null);
-      if (wrap) cell.append(...withPortBreaks(text));
+      if (wrap) cell.append(...withBreaks(text));
       else cell.textContent = text;
       if (sub) cell.append(subLine(sub));
-      if (title) cell.title = title;
       row.append(cell);
     }
     body.append(row);
@@ -118,15 +118,16 @@ function dataTable(headings, rows) {
 }
 
 // La máscara va debajo de la dirección y más tenue: en una columna aparte la tabla no entra en
-// el panel, y para quien sólo quiere saber la dirección es un dato secundario. La MAC, igual.
+// el panel, y para quien sólo quiere saber la dirección es un dato secundario. Igual la descripción o la MAC.
 function interfaceTable(interfaces) {
   return dataTable(['table.interface', 'table.address', 'table.state'], interfaces.flatMap((entry) => {
     const addresses = entry.addresses.length > 0 ? entry.addresses : [{ address: '-' }];
     // Sin nombre en el archivo vale la clase de puerto.
     const label = entry.name || entry.kind || entry.mac || '-';
-    return addresses.map(({ address, mask }, index) => [
-      { text: label, mono: true, wrap: true, title: entry.description, sub: index === 0 && entry.mac !== label ? entry.mac : '' },
-      { text: address, mono: true, sub: mask },
+    const about = entry.description || (entry.mac !== label && entry.mac);
+    return addresses.map(({ address, mask, dhcp, virtual }, index) => [
+      { text: label, mono: true, wrap: true, sub: index === 0 && about },
+      { text: address, mono: true, wrap: true, sub: [mask, dhcp && 'DHCP', virtual && 'HSRP'].filter(Boolean).join(' · ') },
       { text: t(entry.enabled ? 'table.up' : 'table.down') },
     ]);
   }));
@@ -173,9 +174,18 @@ function routeTable(routes) {
     routes.map((route) => [
       { text: route.destination, mono: true },
       { text: route.mask || '-', mono: true },
-      { text: route.via, mono: true },
+      { text: route.via, mono: true, wrap: true, sub: route.distance && t('table.distance', { distance: route.distance }) },
     ]),
   );
+}
+
+// Las direcciones que reparte por DHCP.
+function poolTable(pools) {
+  return dataTable(['table.pool', 'table.network', 'panel.gateway'], pools.map((pool) => [
+    { text: pool.name, mono: true, wrap: true },
+    { text: networkOf({ address: pool.network, mask: pool.mask })?.cidr ?? (pool.network || '-'), mono: true, sub: pool.range },
+    { text: pool.gateway || '-', mono: true, sub: pool.dns && `DNS ${pool.dns}` },
+  ]));
 }
 
 // "RIP v2", "OSPF 1", "EIGRP 100"
@@ -349,12 +359,13 @@ export function renderDeviceInspector(container, device, devicesById, picking) {
   header.append(createElement('p', 'panel-head__about', t(`category.${device.category}.about`)));
   container.append(header);
 
-  const gateway = device.interfaces.map((entry) => entry.gateway).find(Boolean);
+  const gateway = gatewaysOf(device);
   const identity = [
     [t('panel.model'), device.model || '-'],
     [t('panel.links'), device.links.length],
   ];
   if (gateway) identity.push([t('panel.gateway'), gateway]);
+  if (device.wifi) identity.push([t('panel.wifi'), device.wifi]);
   for (const vlan of accessVlans(device, devicesById)) {
     identity.push([t(vlan.voice ? 'panel.voiceVlan' : 'panel.vlan'), t('panel.vlanVia', {
       vlan: vlan.name ? `${vlan.id} ${vlan.name}` : vlan.id,
@@ -372,6 +383,10 @@ export function renderDeviceInspector(container, device, devicesById, picking) {
 
   if (device.interfaces.length > 0) {
     container.append(section(t('panel.interfaces'), interfaceTable(device.interfaces)));
+  }
+
+  if (device.pools.length > 0) {
+    container.append(section('DHCP', poolTable(device.pools)));
   }
 
   if (device.vlans.length > 0) {
@@ -532,9 +547,8 @@ function changeSection(change) {
   if (change.addresses.length > 0) {
     const list = createElement('ul', 'change__addresses');
     for (const entry of change.addresses) {
-      const text = entry.gateway
-        ? `${t('panel.gateway')}: ${entry.gateway}`
-        : [entry.port, entry.address, entry.mask].filter(Boolean).join(' ');
+      const key = ['gateway', 'wifi'].find((name) => entry[name]);
+      const text = key ? `${t(`panel.${key}`)}: ${entry[key]}` : [entry.port, entry.address, entry.mask].filter(Boolean).join(' ');
       const item = createElement('li');
       item.append(diffLine(entry.type, text));
       list.append(item);

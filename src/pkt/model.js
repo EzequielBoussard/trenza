@@ -1,5 +1,5 @@
 import { t } from '../i18n.js';
-import { readAccessLists, readInterfaces, readRoutes, readRoutingProtocols, readVlans } from './config.js';
+import { readAccessLists, readDhcpPools, readInterfaces, readRoutes, readRoutingProtocols, readVlans } from './config.js';
 
 const DEVICE_CATEGORIES = [
   { match: /router/i, category: 'router' },
@@ -67,27 +67,82 @@ function portKind(port) {
   return '';
 }
 
-// El XML no guarda el nombre de cada puerto, y su orden no es el de la configuración: de un PORT
-// sale qué clase de puerto es, su MAC, su dirección y si está encendido.
+// 0.0.0.0 es un campo sin completar.
+function givenAddress(parent, tagName) {
+  const address = childText(parent, tagName);
+  return address === '0.0.0.0' ? '' : address;
+}
+
+// Encendido, con DHCP y sin dirección, el servidor todavía no contestó.
+function addressesOf(port, enabled) {
+  const dhcp = childText(port, 'PORT_DHCP_ENABLE') === 'true';
+  const ip = childText(port, 'IP');
+  const addresses = [];
+  if (ip) addresses.push({ address: ip, mask: childText(port, 'SUBNET'), ...(dhcp && { dhcp }) });
+  else if (dhcp && enabled) addresses.push({ address: 'dhcp', mask: '', pending: true });
+
+  const ipv6 = childNamed(port, 'IPV6_ADDRESSES');
+  for (const own of ipv6 ? childrenNamed(ipv6, 'IPV6_ADDRESS') : []) {
+    addresses.push({ address: `${childText(own, 'ADDRESS')}/${childText(own, 'PREFIX')}`, mask: '' });
+  }
+  return addresses;
+}
+
+// El XML guarda el nombre de un puerto sólo en los controladores de Wi-Fi, y su orden no es el de la
+// configuración: de los demás sale qué clase de puerto es.
 function interfacesFromPorts(engine) {
   // Hasta 5.x hay una sola puerta de enlace para todo el equipo.
   const deviceGateway = childText(engine, 'GATEWAY');
   const interfaces = [];
   for (const port of engine.getElementsByTagName('PORT')) {
-    const ip = childText(port, 'IP');
+    const enabled = childText(port, 'POWER') !== 'false';
+    const addresses = addressesOf(port, enabled);
     const mac = childText(port, 'MACADDRESS');
-    if (!ip && !mac) continue;
+    if (addresses.length === 0 && !mac) continue;
+    // Una tablet guarda acá una puerta de enlace IPv4, que no usa.
+    const gateway6 = childText(port, 'IPV6_PORT_GATEWAY');
     interfaces.push({
-      name: '',
+      name: childText(port, 'NAME'),
       kind: portKind(port),
-      addresses: ip ? [{ address: ip, mask: childText(port, 'SUBNET') }] : [],
+      addresses,
       mac,
       gateway: childText(port, 'PORT_GATEWAY') || deviceGateway,
+      ...(gateway6.includes(':') && { gateway6 }),
       description: '',
-      enabled: childText(port, 'POWER') !== 'false',
+      enabled,
     });
   }
+
+  // Un router hogareño guarda aparte la dirección de su red interna. Si sólo hace de access point, no tiene.
+  const lan = givenAddress(engine, 'LAN_IP_ADDRESS');
+  if (lan) {
+    const addresses = [{ address: lan, mask: childText(engine, 'LAN_SUBNET_MASK') }];
+    interfaces.push({ name: 'LAN', addresses, mac: '', gateway: '', description: '', enabled: true });
+  }
   return interfaces;
+}
+
+// Lo que reparte un servidor o un router hogareño. El grupo de fábrica, sin puerta de enlace ni lugares,
+// no reparte nada.
+function poolsFromEngine(engine) {
+  const pools = [];
+  for (const root of [childNamed(engine, 'DHCP_SERVER'), childNamed(engine, 'DHCP_SERVERS')]) {
+    for (const pool of root?.getElementsByTagName('POOL') ?? []) {
+      if (childText(pool.parentNode.parentNode, 'ENABLED') !== '1') continue;
+      const gateway = givenAddress(pool, 'DEFAULT_ROUTER');
+      if (!gateway && !Number(childText(pool, 'MAX_USERS'))) continue;
+      const [start, end] = [childText(pool, 'START_IP'), childText(pool, 'END_IP')];
+      pools.push({
+        name: childText(pool, 'NAME'),
+        network: childText(pool, 'NETWORK'),
+        mask: childText(pool, 'MASK'),
+        gateway,
+        dns: givenAddress(pool, 'DNS_SERVER'),
+        range: end === '255.255.255.255' ? start : `${start} - ${end}`,
+      });
+    }
+  }
+  return pools;
 }
 
 // De la configuración se listan las interfaces con dirección o descripción y los puertos apagados.
@@ -97,7 +152,7 @@ const worthListing = (entry) => entry.addresses.length > 0 || Boolean(entry.desc
 
 function interfacesOf(engine, configured) {
   const listed = configured.filter(worthListing);
-  const addressed = (entries) => entries.some((entry) => entry.addresses.length > 0);
+  const addressed = (entries) => entries.some((entry) => entry.addresses.some((own) => !own.pending));
   if (addressed(listed)) return listed;
   // Sin IOS vale lo que traiga cada PORT; con IOS, sólo si la dirección está nada más que ahí (DHCP).
   const ports = interfacesFromPorts(engine);
@@ -112,6 +167,14 @@ function macsOf(engine) {
     if (mac) macs.add(mac);
   }
   return [...macs];
+}
+
+// Las redes Wi-Fi que emite el equipo o la que usa su placa. Sin una radio encendida el nombre no dice
+// nada: toda computadora trae el de fábrica.
+function wifiOf(engine, interfaces) {
+  if (!interfaces.some((entry) => entry.kind === 'Wi-Fi' && entry.enabled)) return '';
+  const names = [...engine.getElementsByTagName('SSID')].map((node) => node.textContent.trim());
+  return [...new Set(names)].filter(Boolean).join(', ');
 }
 
 const PLACE_ROOT = '0';
@@ -157,6 +220,7 @@ function readDevice(deviceNode, index, places) {
 
   // Todas, también las que no tienen IP: un puerto de acceso dice a qué VLAN pertenece.
   const configured = readInterfaces(configLines);
+  const interfaces = interfacesOf(engine, configured);
   const workspace = childNamed(deviceNode, 'WORKSPACE');
   const logical = workspace ? childNamed(workspace, 'LOGICAL') : null;
 
@@ -169,12 +233,14 @@ function readDevice(deviceNode, index, places) {
     x: logical ? Number(childText(logical, 'X')) || 0 : 0,
     y: logical ? Number(childText(logical, 'Y')) || 0 : 0,
     location: workspace ? locationOf(childText(workspace, 'PHYSICAL'), places) : [],
-    interfaces: interfacesOf(engine, configured),
+    interfaces,
+    wifi: wifiOf(engine, interfaces),
     macs: macsOf(engine),
     vlans: readVlans(configLines, configured, vlansFromEngine(engine)),
     routes: readRoutes(configLines),
     routing: readRoutingProtocols(configLines, configured),
     accessLists: readAccessLists(configLines, configured),
+    pools: [...readDhcpPools(configLines), ...poolsFromEngine(engine)],
     runningConfig: configLines,
     links: [],
   };
@@ -208,13 +274,12 @@ const UNREAD = [
   'COMPARISONS', 'INITIALSETUP', 'LOCKINGTREE',
   'OPTIONS', 'SCRIPT_MODULE', 'COMMAND_LOGS', 'GEOVIEW_GRAPHICSITEMS', 'NOTES', 'LICENSE_MANAGER', 'SECURITY',
   'VTP', 'STARTUPCONFIG', 'DNS_CLIENT', 'DHCP_CLIENT', 'TERMINAL_SETTINGS', 'SIG_IPSPROCESS', 'LOCK_SETTINGS',
-  // De cada PORT se leen TYPE, IP, SUBNET, MACADDRESS, PORT_GATEWAY y POWER.
+  // De cada PORT se leen NAME, TYPE, POWER, MACADDRESS, las direcciones, las puertas de enlace y si va por DHCP.
   'PINS', 'BANDWIDTH', 'FULLDUPLEX', 'AUTONEGOTIATEBANDWIDTH', 'AUTONEGOTIATEDUPLEX', 'AUTONEGOTIATESPEED',
   'SPEED', 'BIA', 'CLOCKRATE', 'CLOCKRATEFLAG', 'CHANNEL', 'CHANNEL5GHZ', 'COVERAGERANGE', 'MEDIATYPE',
-  'SAVED_FULLDUPLEX', 'UP_METHOD', 'TIMEOUT', 'PORT_DNS', 'PORT_DHCP_ENABLE', 'DHCP_SERVER_IP', 'PC_FIREWALL',
-  'PC_IPV6_FIREWALL', 'ND_SUPPRESSED', 'IP_UNNUMBERED', 'FIBERMULTIMODE', 'IPV6_ENABLED', 'IPV6_ADDRESSES',
-  'IPV6_ADDRESS_AUTOCONFIG', 'IPV6_LINK_LOCAL', 'IPV6_DEFAULT_LINK_LOCAL', 'IPV6_PORT_GATEWAY', 'IPV6_PORT_DNS',
-  'IPV6_PORT_DHCP_ENABLED',
+  'SAVED_FULLDUPLEX', 'UP_METHOD', 'TIMEOUT', 'PORT_DNS', 'DHCP_SERVER_IP', 'PC_FIREWALL',
+  'PC_IPV6_FIREWALL', 'ND_SUPPRESSED', 'IP_UNNUMBERED', 'FIBERMULTIMODE', 'IPV6_ENABLED', 'IPV6_ADDRESS_AUTOCONFIG',
+  'IPV6_LINK_LOCAL', 'IPV6_DEFAULT_LINK_LOCAL', 'IPV6_PORT_DNS', 'IPV6_PORT_DHCP_ENABLED',
 ];
 
 // Se saca del texto antes de armar el árbol, que es lo que más tarda al abrir. Si algo no
@@ -231,11 +296,15 @@ export function withoutUnread(text) {
     if (!closing && text[end - 2] === '/') continue;
     if (!closing && depth === 0) {
       kept.push(text.slice(from, match.index));
+      from = match.index;
       open = name;
     }
     if (name !== open) continue;
     depth += closing ? -1 : 1;
-    if (depth === 0) from = end;
+    if (depth !== 0) continue;
+    // De la placa Wi-Fi se lee el nombre de su red, que va antes que los perfiles guardados.
+    if (name === 'WIRELESS_CLIENT') kept.push(text.slice(from, end).match(/<SSID(?:\/>|>[^<]*<\/SSID>)/)?.[0] ?? '');
+    from = end;
   }
   if (depth !== 0) return text;
   kept.push(text.slice(from));

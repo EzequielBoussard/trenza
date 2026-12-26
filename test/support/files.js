@@ -42,14 +42,15 @@ export function buildPackage(name, content) {
 
 const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export function deviceXml({ id, name, type, model, x, y, config = [], ports = [] }) {
+// `engine` y el `xml` de cada puerto van tal cual: lo que guarda sólo algún tipo de equipo.
+export function deviceXml({ id, name, type, model, x, y, config = [], ports = [], engine = '' }) {
   const lines = config.map((line) => `<LINE>${escape(line)}</LINE>`).join('');
   const portXml = ports.map((port) => `<PORT>${port.type ? `<TYPE>${port.type}</TYPE>` : ''}`
     + `${port.power === false ? '<POWER>false</POWER>' : ''}<IP>${port.ip ?? ''}</IP><SUBNET>${port.mask ?? ''}</SUBNET>`
-    + `${port.mac ? `<MACADDRESS>${port.mac}</MACADDRESS>` : ''}</PORT>`).join('');
+    + `${port.mac ? `<MACADDRESS>${port.mac}</MACADDRESS>` : ''}${port.xml ?? ''}</PORT>`).join('');
   return `<DEVICE><ENGINE><TYPE model="${model}">${type}</TYPE><NAME>${escape(name)}</NAME>`
     + `<SAVE_REF_ID>${id}</SAVE_REF_ID><MODULE>${portXml}</MODULE>`
-    + `<RUNNINGCONFIG>${lines}</RUNNINGCONFIG></ENGINE>`
+    + `<RUNNINGCONFIG>${lines}</RUNNINGCONFIG>${engine}</ENGINE>`
     + `<WORKSPACE><LOGICAL><X>${x}</X><Y>${y}</Y></LOGICAL></WORKSPACE></DEVICE>`;
 }
 

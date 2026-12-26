@@ -1,5 +1,6 @@
 // Qué cambió entre 2 versiones de una red: equipos agregados y quitados, cambios de configuración
 // y de direcciones, y conexiones agregadas y quitadas. No depende del DOM, así se prueba con node.
+import { gatewaysOf } from './query.js';
 
 // Lo que IOS reescribe solo al guardar no cuenta como cambio.
 const NOISE = /^(!|end|Building configuration|Current configuration)/i;
@@ -98,10 +99,10 @@ function addressChanges(before, after) {
   };
   const changes = [...[...old].filter((line) => !now.has(line)).map(parse('removed')),
     ...[...now].filter((line) => !old.has(line)).map(parse('added'))];
-  const gateway = (device) => device.interfaces.map((entry) => entry.gateway).find(Boolean) || '';
-  if (gateway(before) !== gateway(after)) {
-    if (gateway(before)) changes.push({ type: 'removed', gateway: gateway(before) });
-    if (gateway(after)) changes.push({ type: 'added', gateway: gateway(after) });
+  for (const [key, from, to] of [['gateway', gatewaysOf(before), gatewaysOf(after)], ['wifi', before.wifi, after.wifi]]) {
+    if (from === to) continue;
+    if (from) changes.push({ type: 'removed', [key]: from });
+    if (to) changes.push({ type: 'added', [key]: to });
   }
   return changes;
 }

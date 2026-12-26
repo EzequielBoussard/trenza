@@ -182,7 +182,8 @@ function deviceFilter(term) {
   const digits = macDigits(query.needle);
   return (device) => {
     if (digits && device.macs.some((mac) => mac.includes(digits))) return true;
-    const text = `${device.name} ${t(`category.${device.category}`)} ${device.type} ${addressesOf(device).join(' ')}`;
+    const leased = device.interfaces.some((entry) => entry.addresses.some((own) => own.dhcp)) ? 'dhcp' : '';
+    const text = [device.name, t(`category.${device.category}`), device.type, ...addressesOf(device), leased, device.wifi].join(' ');
     return text.toLowerCase().includes(query.needle);
   };
 }

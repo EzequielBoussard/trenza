@@ -35,8 +35,8 @@ function commandLine(node) {
 }
 
 // Sin esto la política de seguridad anota un aviso en la consola por cada estilo de Word y cada
-// atributo on..., aunque el documento sea inerte y no los ejecute.
-const STYLED = /<style[\s\S]*?<\/style\s*>|\s(?:style|on[a-z]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+// atributo on..., aunque el documento sea inerte. Un atributo tiene el cierre de su etiqueta adelante.
+const STYLED = /<style[\s\S]*?<\/style\s*>|\s(?:style|on[a-z]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s<>]+)(?=[^<>]*>)/gi;
 
 // Hasta que no cambie: sacar un pedazo puede juntar los restos de otro.
 export function unstyled(page) {

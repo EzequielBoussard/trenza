@@ -25,8 +25,11 @@ const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' 
 export const byKindAndName = (a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
   || names.compare(a.name, b.name);
 
+// Una local del enlace (FE80, 169.254) no dice en qué red está el equipo: va sólo si no hay otra.
 export function firstAddress(device) {
-  return device.interfaces.find((entry) => entry.addresses.length > 0)?.addresses[0].address ?? '';
+  const known = device.interfaces.flatMap((entry) => entry.addresses).filter((own) => !own.pending);
+  const shown = known.find((own) => !/^(fe[89ab]|169\.254\.)/i.test(own.address)) ?? known[0];
+  return shown?.address.split(' ')[0] ?? '';
 }
 
 // Primero lo que se ve escrito, para que quien maneja por voz pueda nombrarlo.
