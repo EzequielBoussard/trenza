@@ -470,7 +470,7 @@ function categoryKey(devices, { onFilter, filtering, hidden }) {
 const REVIEW_SHOWN = 20;
 const NAMES_SHOWN = 5;
 
-// Cada {nombre} de la plantilla es un texto o un equipo, que va como botón para elegirlo. El equipo
+// Cada {nombre} de la plantilla es un campo del aviso o un equipo, que va como botón para elegirlo. El equipo
 // cuyo panel está abierto va sin botón, y varios se unen como los escribiría una persona.
 function reviewList(findings, devicesById, picking, currentId) {
   const name = (id) => (id === currentId
@@ -489,20 +489,13 @@ function reviewList(findings, devicesById, picking, currentId) {
   const list = createElement('ul', 'review');
   for (const finding of findings.slice(0, REVIEW_SHOWN)) {
     const [first, second] = finding.devices;
-    const values = {
-      device: () => name(first),
-      peer: () => name(second),
-      devices: () => joined(finding.devices),
-      address: () => finding.address ?? finding.addresses[0],
-      peerAddress: () => finding.addresses[1],
-      port: () => finding.port ?? finding.ports[0],
-      peerPort: () => finding.ports[1],
-      gateway: () => finding.gateway,
-      network: () => finding.network,
+    const names = {
+      device: () => name(first), peer: () => name(second),
+      devices: () => joined(finding.devices), others: () => joined(finding.devices.slice(1)),
     };
     const item = createElement('li', 'review__item');
     t(`review.${finding.kind}`).split(/\{(\w+)\}/).forEach((piece, index) => {
-      item.append(index % 2 === 0 ? piece : values[piece]());
+      item.append(index % 2 === 0 ? piece : names[piece]?.() ?? finding[piece]);
     });
     item.append(spokenGap('\u00a0'), createElement('span', 'review__fix', t(`review.fix.${finding.kind}`)));
     if (picking.onShow) {

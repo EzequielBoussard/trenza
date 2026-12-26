@@ -667,6 +667,41 @@ test('la tabla de interfaces nombra cada puerto y los cables van por orden de pu
   await tab.close();
 });
 
+test('cada aviso de la revisión dice qué equipos, puertos y direcciones son', { skip, timeout: 60000 }, async () => {
+  const at = (id, name, type, x, config) => deviceXml({ id: `save-ref-id:${id}`, name, type, x, y: id > 2 ? 300 : 100, config });
+  const network = networkXml([
+    at(1, 'S1', 'Switch', 100, ['interface FastEthernet0/1', ' switchport trunk native vlan 99', ' switchport mode trunk', '!']),
+    at(2, 'S2', 'Switch', 300, ['interface FastEthernet0/1', ' switchport mode trunk', '!']),
+    at(3, 'R1', 'Router', 100, [
+      'interface GigabitEthernet0/0', ' ip address 192.0.2.1 255.255.255.0', ' ip access-group 101 in', '!',
+      'ip dhcp pool LAN', ' network 192.0.2.0 255.255.255.0', ' default-router 198.51.100.1', '!',
+      'ip route 203.0.113.0 255.255.255.0 198.51.100.9',
+    ]),
+    at(4, 'R2', 'Router', 300, ['interface GigabitEthernet0/0', ' ip address 198.51.100.2 255.255.255.0', '!']),
+    deviceXml({
+      id: 'save-ref-id:5', name: 'PC1', type: 'Pc', x: 500, y: 300,
+      ports: [{ ip: '192.0.2.9', mask: '255.0.0.0', xml: '<PORT_GATEWAY>192.0.2.1</PORT_GATEWAY>' }],
+    }),
+  ], [
+    linkXml('save-ref-id:1', 'FastEthernet0/1', 'save-ref-id:2', 'FastEthernet0/1'),
+    linkXml('save-ref-id:3', 'GigabitEthernet0/0', 'save-ref-id:4', 'GigabitEthernet0/0'),
+  ]);
+  const tab = await browser.tab();
+  await openFile(tab, 'avisos.pkt', buildLegacyFile(network));
+
+  // Lo que sigue al espacio duro es cómo se arregla.
+  assert.deepEqual(await tab.evaluate("[...document.querySelectorAll('.review__item')].map((item) => item.textContent.split('\\u00a0')[0])"), [
+    'R1 (GigabitEthernet0/0, 192.0.2.1/24) and R2 (GigabitEthernet0/0, 198.51.100.2/24) share a cable but not a network.',
+    'S1 (FastEthernet0/1) and S2 (FastEthernet0/1) share a cable but use different VLANs: 99 and 1.',
+    'Different masks: 255.0.0.0 on PC1, and 255.255.255.0 on their gateway, R1.',
+    'R1 hands out the gateway 198.51.100.1 over DHCP, outside the network 192.0.2.0/24.',
+    'R1 has a route to 203.0.113.0/24 through 198.51.100.9, which is in none of its networks.',
+    'R1 applies access list 101 on GigabitEthernet0/0, but the list has no rules.',
+  ]);
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
 test('una tabla o un bloque que se desplaza es una parada del tabulador con nombre', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab({ storage: { 'trenza.panel': JSON.stringify({ width: 280 }) } });
   await openFile(tab, 'red.pkt', buildLegacyFile(LAB));

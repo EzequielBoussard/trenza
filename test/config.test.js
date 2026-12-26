@@ -654,7 +654,10 @@ test('la revisión encuentra direcciones repetidas, puertas de enlace fuera de l
   ];
   assert.deepEqual(reviewNetwork(devices), [
     { kind: 'duplicate', devices: ['pc1', 'pc2'], address: '192.168.1.10' },
-    { kind: 'subnets', devices: ['r1', 'r2'], ports: ['GigabitEthernet0/0', 'GigabitEthernet0/0'], addresses: ['10.0.0.1/30', '10.0.1.2/30'] },
+    {
+      kind: 'subnets', devices: ['r1', 'r2'],
+      port: 'GigabitEthernet0/0', address: '10.0.0.1/30', peerPort: 'GigabitEthernet0/0', peerAddress: '10.0.1.2/30',
+    },
     { kind: 'shutdown', devices: ['r1', 'r3'], port: 'GigabitEthernet0/1' },
     { kind: 'gateway', devices: ['pc3'], gateway: '192.168.10.1', network: '192.168.1.0/24' },
     { kind: 'gatewayMissing', devices: ['pc1', 'pc2'], gateway: '192.168.1.1' },
@@ -671,6 +674,25 @@ test('la revisión encuentra direcciones repetidas, puertas de enlace fuera de l
   const gateway = pc('gw', '192.168.1.1', '', 's9');
   assert.deepEqual(reviewNetwork([tablet, gateway, hub('s9', ['t', 'gw'])]), [], 'una 169.254 en una interfaz que no se usa no es un error');
   assert.deepEqual(reviewNetwork([tablet, hub('s9', ['t'])]), [{ kind: 'gatewayMissing', devices: ['t'], gateway: '192.168.1.1' }]);
+});
+
+test('una máscara distinta a la de la puerta de enlace avisa, y los equipos con el mismo error van juntos', () => {
+  const pc = (host, mask) => ({
+    id: `pc${host}`, category: 'endpoint', links: [],
+    interfaces: [{ name: '', addresses: [{ address: `10.0.0.${host}`, mask }], gateway: '10.0.0.1', enabled: true }],
+  });
+  const router = (id, mask, virtual) => ({
+    id, category: 'router', links: [], runningConfig: ['hostname R'],
+    interfaces: [{ name: 'GigabitEthernet0/0', addresses: [{ address: '10.0.0.1', mask, virtual }], enabled: true }],
+  });
+  // 255.0.0.0 es la que completa sola Packet Tracer al escribir una dirección 10.x.
+  const [filled, right] = ['255.0.0.0', '255.255.255.0'];
+  assert.deepEqual(reviewNetwork([pc(10, filled), pc(11, filled), pc(12, right), router('r', right)]), [
+    { kind: 'mask', devices: ['r', 'pc10', 'pc11'], mask: filled, gatewayMask: right },
+  ]);
+  // La misma dirección en otra red del archivo, con la máscara del equipo; y la virtual de HSRP, que no tiene máscara.
+  assert.deepEqual(reviewNetwork([pc(10, filled), router('r', right), router('r2', filled)]), []);
+  assert.deepEqual(reviewNetwork([pc(10, filled), router('r', '', true)]), []);
 });
 
 test('una dirección repetida avisa sólo si los 2 equipos comparten segmento', () => {
@@ -729,6 +751,140 @@ test('con un router hogareño en la red no se avisa que a la puerta de enlace no
   assert.deepEqual(kinds([pc('box'), box('wireless')]), [], 'el router hogareño guarda su dirección donde no se lee');
   assert.deepEqual(kinds([pc('box'), box('security', ['hostname ASA'])]), ['gatewayMissing'], 'con IOS la dirección se leería');
   assert.deepEqual(kinds([pc()]), [], 'sin cable puede estar por Wi-Fi: no se sabe');
+});
+
+test('un router hogareño con su dirección leída cuenta como cualquier otro para la puerta de enlace', () => {
+  const pc = (gateway) => ({
+    id: 'pc',
+    category: 'endpoint',
+    interfaces: [{ name: '', addresses: [{ address: '192.168.0.10', mask: '255.255.255.0' }], gateway, enabled: true }],
+    links: [{ port: 'FastEthernet0', peerId: 'box', peerPort: 'Ethernet1' }],
+  });
+  const box = (category, addresses) => ({
+    id: 'box', category, interfaces: [{ name: 'LAN', addresses, enabled: true }], links: [{ port: 'Ethernet1', peerId: 'pc', peerPort: 'FastEthernet0' }],
+  });
+  const own = [{ address: '192.168.0.1', mask: '255.255.255.0' }];
+  const kinds = (devices) => reviewNetwork(devices).map((finding) => finding.kind);
+
+  assert.deepEqual(kinds([pc('192.168.0.1'), box('wireless', own)]), []);
+  assert.deepEqual(kinds([pc('192.168.0.254'), box('wireless', own)]), ['gatewayMissing']);
+  assert.deepEqual(kinds([pc('192.168.0.254'), box('router', [])]), [], 'un router sin configuración ni dirección: no se sabe');
+  assert.deepEqual(kinds([pc('192.168.0.254'), box('wireless', [{ address: 'dhcp', mask: '', pending: true }])]), []);
+});
+
+test('lo que está detrás de un router hogareño es otro segmento, y su propia dirección cuenta en el de adentro', () => {
+  const link = (port, peerId, peerPort) => ({ port, peerId, peerPort });
+  const pc = (id, address, peerId, peerPort) => ({
+    id, category: 'endpoint', interfaces: [{ name: '', addresses: [{ address, mask: '255.255.255.0' }], enabled: true }],
+    links: [link('FastEthernet0', peerId, peerPort)],
+  });
+  const home = (id, category, ...links) => ({
+    id, category, interfaces: [{ name: 'LAN', addresses: [{ address: '192.168.0.1', mask: '255.255.255.0' }], enabled: true }], links,
+  });
+  const isp = { id: 'isp', category: 'cloud', interfaces: [], links: [link('Coaxial1', 'a', 'Internet'), link('Coaxial2', 'b', 'Internet')] };
+  const found = (devices) => reviewNetwork(devices).map((finding) => [finding.kind, finding.devices, finding.address]);
+  const homes = (category) => [isp,
+    home('a', category, link('Internet', 'isp', 'Coaxial1'), link('Ethernet 1', 'pc1', 'FastEthernet0')),
+    home('b', category, link('Internet', 'isp', 'Coaxial2'), link('Ethernet 1', 'pc2', 'FastEthernet0'), link('Ethernet 2', 'pc3', 'FastEthernet0'))];
+
+  for (const category of ['router', 'wireless']) {
+    const devices = [...homes(category), pc('pc1', '192.168.0.10', 'a', 'Ethernet 1'), pc('pc2', '192.168.0.10', 'b', 'Ethernet 1')];
+    assert.deepEqual(found([...devices, pc('pc3', '192.168.0.11', 'b', 'Ethernet 2')]), [], `2 casas con las mismas direcciones, ${category}`);
+    assert.deepEqual(found([...devices, pc('pc3', '192.168.0.10', 'b', 'Ethernet 2')]), [['duplicate', ['pc2', 'pc3'], '192.168.0.10']]);
+    assert.deepEqual(found([...devices, pc('pc3', '192.168.0.1', 'b', 'Ethernet 2')]), [['duplicate', ['b', 'pc3'], '192.168.0.1']]);
+  }
+});
+
+test('una subinterfaz está en el cable de su interfaz, y 2 con eui-64 en la misma red no chocan', () => {
+  const router = (id, port, address, mask) => ({
+    id, category: 'router', interfaces: [{ name: port, addresses: [{ address, mask }], enabled: true }],
+    links: [{ port: 'GigabitEthernet0/0', peerId: 's1', peerPort: `Fa0/${id}` }],
+  });
+  const between = (...routers) => reviewNetwork([...routers, {
+    id: 's1', category: 'switch', interfaces: [], links: routers.map(({ id }) => ({ port: `Fa0/${id}`, peerId: id, peerPort: 'GigabitEthernet0/0' })),
+  }]).map((finding) => finding.kind);
+
+  assert.deepEqual(between(router('1', 'GigabitEthernet0/0.10', '192.168.10.1', '255.255.255.0'),
+    router('2', 'GigabitEthernet0/0', '192.168.10.1', '255.255.255.0')), ['duplicate']);
+  assert.deepEqual(between(router('1', 'GigabitEthernet0/0', '2001:db8:3::/64 eui-64', ''),
+    router('2', 'GigabitEthernet0/0', '2001:db8:3::/64 eui-64', '')), []);
+});
+
+test('la dirección virtual de HSRP vale como puerta de enlace y no choca entre los 2 routers que la comparten', () => {
+  const config = (address) => ['interface GigabitEthernet0/0', ` ip address ${address} 255.255.255.0`, ' standby version 2',
+    ' standby 1 ip 192.168.1.254', ' standby 1 priority 150', '!'];
+  const router = (id, address) => ({
+    id,
+    category: 'router',
+    runningConfig: config(address),
+    interfaces: readInterfaces(config(address)),
+    links: [{ port: 'GigabitEthernet0/0', peerId: 's1', peerPort: `Gi-${id}` }],
+  });
+  const devices = [
+    router('r1', '192.168.1.1'), router('r2', '192.168.1.2'),
+    { id: 's1', category: 'switch', interfaces: [], links: ['r1', 'r2'].map((id) => ({ port: `Gi-${id}`, peerId: id, peerPort: 'GigabitEthernet0/0' }))
+      .concat({ port: 'Fa0/1', peerId: 'pc', peerPort: 'FastEthernet0' }) },
+    {
+      id: 'pc',
+      category: 'endpoint',
+      interfaces: [{ name: '', addresses: [{ address: '192.168.1.10', mask: '255.255.255.0' }], gateway: '192.168.1.254', enabled: true }],
+      links: [{ port: 'FastEthernet0', peerId: 's1', peerPort: 'Fa0/1' }],
+    },
+  ];
+
+  assert.deepEqual(devices[0].interfaces[0].addresses[1], { address: '192.168.1.254', mask: '', virtual: true });
+  assert.deepEqual(reviewNetwork(devices), []);
+});
+
+// Un equipo como lo arma model.js a partir de su configuración.
+function configured(id, category, runningConfig, links = []) {
+  const interfaces = readInterfaces(runningConfig);
+  return {
+    id, category, runningConfig, interfaces, links,
+    vlans: readVlans(runningConfig, interfaces),
+    routes: readRoutes(runningConfig),
+    routing: readRoutingProtocols(runningConfig, interfaces),
+    accessLists: readAccessLists(runningConfig, interfaces),
+    pools: readDhcpPools(runningConfig),
+  };
+}
+
+test('avisa cuando un cable entre 2 switches une VLAN distintas', () => {
+  const port = 'FastEthernet0/1';
+  const found = (near, far) => reviewNetwork([['a', 'b', near], ['b', 'a', far]]
+    .map(([id, peerId, lines]) => configured(id, 'switch', [`interface ${port}`, ...lines, '!'], [{ port, peerId, peerPort: port }])));
+  const trunk = [' switchport mode trunk'];
+  const native = [...trunk, ' switchport trunk native vlan 99'];
+  const access = (vlan) => [` switchport access vlan ${vlan}`, ' switchport mode access'];
+
+  assert.deepEqual(found(native, trunk), [{ kind: 'vlan', devices: ['a', 'b'], port, vlan: '99', peerPort: port, peerVlan: '1' }]);
+  assert.deepEqual(found(access(10), access(20)), [{ kind: 'vlan', devices: ['a', 'b'], port, vlan: '10', peerPort: port, peerVlan: '20' }]);
+  assert.equal(found(access(10), []).length, 1, 'sin configurar, un puerto es de la VLAN 1');
+  assert.deepEqual(found(native, native), []);
+  assert.deepEqual(found(native, access(10)), [], 'con una sola punta en tronco no se sabe en qué quedan');
+  assert.deepEqual(found(access(10), [' no switchport', ' ip address 10.0.0.1 255.255.255.0']), [], 'un puerto con dirección no es de una VLAN');
+});
+
+test('avisa de una ruta con un salto inalcanzable, de una lista sin reglas y de un DHCP con la puerta de enlace afuera', () => {
+  const found = (...lines) => reviewNetwork([configured('r', 'router', [
+    'interface GigabitEthernet0/0', ' ip address 192.168.1.1 255.255.255.0', ...lines,
+  ])]);
+  const route = 'ip route 10.0.0.0 255.0.0.0 192.168.5.1';
+
+  assert.deepEqual(found('!', route), [{ kind: 'route', devices: ['r'], network: '10.0.0.0/8', address: '192.168.5.1' }]);
+  assert.deepEqual(found('!', 'ip route 0.0.0.0 0.0.0.0 192.168.5.1')[0].network, '0.0.0.0 0.0.0.0');
+  assert.deepEqual(found('!', 'ip route 10.0.0.0 255.0.0.0 192.168.1.2', 'ip route 172.16.0.0 255.255.0.0 Serial0/0/0'), []);
+  assert.deepEqual(found('!', route, 'ip route 192.168.5.0 255.255.255.0 192.168.1.2'), [], 'otra ruta alcanza el salto');
+  assert.deepEqual(found('!', 'router ospf 1', ' network 192.168.1.0 0.0.0.255 area 0', '!', route), [], 'lo puede aprender por OSPF');
+  assert.deepEqual(found('interface GigabitEthernet0/1', ' ip address dhcp', '!', route), [], 'no se sabe qué red le dan por DHCP');
+
+  assert.deepEqual(found(' ip access-group 101 in', '!'), [{ kind: 'accessList', devices: ['r'], list: '101', port: 'GigabitEthernet0/0' }]);
+  assert.deepEqual(found(' ip access-group 101 in', '!', 'access-list 101 permit ip any any'), []);
+  assert.deepEqual(found(' ip access-group WEB in', '!', 'ip access-list extended WEB', ' 10 permit tcp any any eq www'), [], 'IOS XE numera las reglas');
+
+  const pool = (gateway) => found('!', 'ip dhcp pool VENTAS', ' network 192.168.1.0 255.255.255.0', ` default-router ${gateway}`);
+  assert.deepEqual(pool('192.168.10.1'), [{ kind: 'pool', devices: ['r'], gateway: '192.168.10.1', network: '192.168.1.0/24' }]);
+  assert.deepEqual(pool('192.168.1.1'), []);
 });
 
 test('un ASA nombra la interfaz antes del destino de la ruta, y un prefijo IPv6 que empieza con letra no es una interfaz', () => {

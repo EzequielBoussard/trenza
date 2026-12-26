@@ -18,7 +18,10 @@ Con un `.pkt`, `.pka` o `.pkz`:
 - De las VLAN muestra también la de voz y la nativa de cada tronco, y en una computadora, la del puerto del switch donde está enchufada.
 - Cada cable dice qué equipos y puertos une, de qué tipo es y cuánto mide. En el panel, el equipo del otro lado de cada conexión se elige con un clic.
 - Busca equipos por nombre, tipo, dirección, subred (`192.168.1.0/24`), VLAN (`vlan 10`), red Wi-Fi o MAC (en el formato de una captura o en el de IOS), y apaga en el diagrama los que no coinciden. En una VLAN entran también los equipos enchufados a sus puertos de acceso.
-- Señala errores frecuentes de configuración, sin simular la red: direcciones repetidas, puertas de enlace fuera de la red del equipo o que ningún equipo tiene, puertos apagados con un cable conectado, cables entre interfaces de redes distintas y equipos sin respuesta del DHCP. Cada aviso dice cómo se suele arreglar y puede mostrar sus equipos en el diagrama, que además los marca.
+- Señala errores frecuentes de configuración, sin simular la red, y dice cómo se suelen arreglar. Los equipos de cada aviso quedan marcados en el diagrama.
+  - Direcciones repetidas, máscaras y puertas de enlace equivocadas, y equipos sin respuesta del DHCP.
+  - Puertos apagados con un cable conectado, y cables entre redes o VLAN distintas.
+  - Rutas con un salto que no se alcanza y listas de acceso sin reglas.
 - Lista las redes IP con cuántos equipos tiene cada una, y elegir una deja a la vista sólo esos.
 - Muestra el camino por cables entre 2 equipos, con el puerto por el que entra y sale en cada uno.
 - Compara la red con otra versión guardada en otro archivo, o con la red inicial de una actividad: equipos nuevos, quitados y con cambios, conexiones nuevas, quitadas o que cambiaron de puerto, y las líneas de configuración que cambiaron en cada equipo.
