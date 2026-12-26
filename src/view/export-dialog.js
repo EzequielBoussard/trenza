@@ -171,25 +171,23 @@ export const nextPaint = () => new Promise((resolve) => {
   setTimeout(resolve, 100);
 });
 
-async function exportDiagram(state, setStatus, request) {
-  try {
-    const result = await exportNetwork(state.model, request);
-    const message = VECTOR_FORMATS.includes(request.format) ? 'status.exportedVector'
-      : result.paper ? 'status.exportedPaper'
-        : request.format === 'pdf' ? 'status.exportedPlain'
-          : result.crowded > 0 ? 'status.exportedCrowded' : 'status.exported';
+async function exportDiagram(model, setStatus, request) {
+  setStatus('status.exporting', null, 'busy');
+  await nextPaint();
+  const result = await exportNetwork(model, request);
+  const message = VECTOR_FORMATS.includes(request.format) ? 'status.exportedVector'
+    : result.paper ? 'status.exportedPaper'
+      : request.format === 'pdf' ? 'status.exportedPlain'
+        : result.crowded > 0 ? 'status.exportedCrowded' : 'status.exported';
 
-    setStatus(message, {
-      file: result.fileName,
-      width: result.width,
-      height: result.height,
-      paper: result.paper && sizeLabel(result.paper),
-      size: kilobytes(result.blob.size),
-      crowded: { key: 'unit.labels', values: { count: result.crowded } },
-    }, 'ok');
-  } catch (error) {
-    setStatus('status.exportFailed', { reason: error.message }, 'error');
-  }
+  setStatus(message, {
+    file: result.fileName,
+    width: result.width,
+    height: result.height,
+    paper: result.paper && sizeLabel(result.paper),
+    size: kilobytes(result.blob.size),
+    crowded: { key: 'unit.labels', values: { count: result.crowded } },
+  }, 'ok');
 }
 
 export function wireExportDialog({ elements, state, setStatus }) {
@@ -223,13 +221,15 @@ export function wireExportDialog({ elements, state, setStatus }) {
 
   elements.exportForm.addEventListener('change', refresh);
   elements.exportCancel.addEventListener('click', () => elements.exportDialog.close());
+  // Una vista previa pendiente le quitaría tiempo al exporte.
+  elements.exportDialog.addEventListener('close', preview.stop);
 
   elements.exportCopy.addEventListener('click', async () => {
     const request = requestFrom(elements, state);
     saveChoices(state.kind, request);
     const copying = copyNetworkImage(state.model, { ...request, transparent: request.format === 'png' && request.transparent });
     elements.exportDialog.close();
-    setStatus('status.copying');
+    setStatus('status.copying', null, 'busy');
     try {
       const result = await copying;
       setStatus('status.copied', { width: result.width, height: result.height }, 'ok');
@@ -246,21 +246,13 @@ export function wireExportDialog({ elements, state, setStatus }) {
     event.preventDefault();
     const request = requestFrom(elements, state);
     saveChoices(state.kind, request);
-
     elements.exportDialog.close();
-
-    if (state.kind === 'network' && request.format === 'csv') {
-      exportInventory(state, setStatus, request);
-      return;
+    try {
+      if (state.kind === 'capture') exportCapture(state, setStatus, { ...request, scope: elements.exportForm.elements.scope.value });
+      else if (request.format === 'csv') exportInventory(state, setStatus, request);
+      else await exportDiagram(state.model, setStatus, request);
+    } catch (error) {
+      setStatus('status.exportFailed', { reason: error.message }, 'error');
     }
-    setStatus('status.exporting');
-
-    if (state.kind === 'capture') {
-      exportCapture(state, setStatus, { ...request, scope: elements.exportForm.elements.scope.value });
-      return;
-    }
-
-    await nextPaint();
-    await exportDiagram(state, setStatus, request);
   });
 }

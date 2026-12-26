@@ -845,7 +845,7 @@ test('el diálogo de exportar entra directo al nombre y entrega PNG, inventario 
     document.querySelector('[data-export-form]').dispatchEvent(new Event('change'));
     document.querySelector('[data-export-copy]').click();
   })()`);
-  await tab.waitFor("document.querySelector('[role=status]').dataset.tone !== 'info'");
+  await tab.waitFor("document.querySelector('[role=status]').textContent.startsWith('Image copied')");
   const copied = await tab.evaluate(`(async () => {
     const [item] = await navigator.clipboard.read();
     const bitmap = await createImageBitmap(await item.getType('image/png'));
@@ -1013,6 +1013,29 @@ test('una conversación filtra la captura a ese par, desde el resumen o desde un
   assert.ok(after.rows > 0 && after.inPair && after.marked);
   assert.equal(after.focused, packet.ends.join(' '));
   assert.equal(await tab.evaluate("document.querySelector('.packet-row.is-selected')?.dataset.index"), packet.index, 'el paquete sigue elegido');
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
+test('cerrar el diálogo de exportar frena la vista previa, y un exporte que falla lo avisa', { skip, timeout: 60000 }, async () => {
+  const tab = await browser.tab();
+  await openFile(tab, 'red.pkt', buildLegacyFile(LAB));
+  const drawn = "document.querySelectorAll('[data-preview-frame] > canvas').length";
+  await tab.evaluate("document.querySelector('[data-export]').click(); document.querySelector('[data-export-cancel]').click()");
+  await tab.evaluate('new Promise((done) => setTimeout(done, 600))');
+  assert.equal(await tab.evaluate(drawn), 0);
+  await tab.evaluate("document.querySelector('[data-export]').click()");
+  await tab.waitFor(`${drawn} === 1`);
+
+  await tab.open(`${site.url}/`);
+  await tab.evaluate("document.querySelector('[data-example=capture]').click()");
+  await tab.waitFor("document.querySelectorAll('.packet-row').length === 30");
+  await tab.evaluate(`(() => {
+    window.Blob = class { constructor() { throw new RangeError('Invalid string length'); } };
+    document.querySelector('[data-export]').click();
+    document.querySelector('[data-export-form]').requestSubmit();
+  })()`);
+  await tab.waitFor("document.querySelector('[role=status]').textContent === 'Export failed: Invalid string length'", 3000);
   assert.deepEqual(tab.problems, []);
   await tab.close();
 });

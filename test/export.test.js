@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withLanguage } from '../src/i18n.js';
 import { cleanExportName, inventoryCsv, sizeLabel, suggestExportName } from '../src/view/export.js';
+import { csvBlob } from '../src/download.js';
 import {
   LABEL_TYPE,
   LAYOUT_STRETCH,
@@ -218,4 +219,9 @@ test('el camino entre 2 equipos va por la menor cantidad de cables y dice por qu
   assert.deepEqual(cablePath(devices, 'pc1', 'pc1'), [{ id: 'pc1', in: '', out: '' }]);
   assert.equal(cablePath(devices, 'pc1', 'suelto'), null);
   assert.equal(cablePath(devices, 'pc1', 'no-existe'), null);
+});
+
+test('lo que una planilla tomaría por una fórmula va con apóstrofo, y un número negativo queda igual', async () => {
+  const text = await csvBlob([['=1+1', '+Sala', '-Router', '@casa', '-0.5', 'PC1']]).text();
+  assert.equal(text.trim(), `"'=1+1","'+Sala","'-Router","'@casa","-0.5","PC1"`);
 });
