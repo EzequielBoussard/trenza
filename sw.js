@@ -55,10 +55,15 @@ function isOwn(request) {
   return request.method === 'GET' && new URL(request.url).origin === self.location.origin;
 }
 
-// Un módulo o un ejemplo que ya no está en la lista cambió de nombre o se sacó: nadie lo va a pedir.
+// Cualquier dirección devuelve el mismo index: guardado por la suya, cada ?src= dejaría otra copia y su rastro.
+const isPage = (response) => Boolean(response.headers.get('Content-Type')?.startsWith('text/html'));
+
+// Lo que nadie va a pedir: un módulo o un ejemplo que salió de la lista, u otra copia del index.
 function isRetired(request) {
-  const { pathname } = new URL(request.url);
-  return /^\/(src\/.+\.js|showcase\/.+\.(pkt|pcap))$/.test(pathname) && !SHELL.includes(pathname);
+  const { pathname, search } = new URL(request.url);
+  const listed = /^\/(src\/.+\.js|showcase\/.+\.(pkt|pcap))$/.test(pathname);
+  const page = search !== '' || !pathname.includes('.');
+  return (listed || page) && !SHELL.includes(pathname + search);
 }
 
 self.addEventListener('install', (event) => {
@@ -81,6 +86,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (!isOwn(request)) return;
+  const navigation = request.mode === 'navigate';
 
   event.respondWith(
     fetch(request)
@@ -88,15 +94,12 @@ self.addEventListener('fetch', (event) => {
         // Sólo 200: un error pisaría la copia buena y con un 206 `put` lanza.
         if (response.status === 200) {
           const copy = response.clone();
-          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {}));
+          const key = navigation && isPage(response) ? '/' : request;
+          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(key, copy)).catch(() => {}));
         }
         return response;
       })
-      .catch(() => caches.match(request).then((hit) => {
-        if (hit) return hit;
-        // Igual que el servidor: cualquier ruta de navegación devuelve el index.
-        if (request.mode === 'navigate') return caches.match('/');
-        return Response.error();
-      })),
+      // Igual que el servidor: cualquier ruta de navegación devuelve el index.
+      .catch(() => caches.match(navigation ? '/' : request).then((hit) => hit ?? Response.error())),
   );
 });

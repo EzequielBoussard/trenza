@@ -1036,6 +1036,12 @@ test('sin conexión el visor sale de la caché: la portada, la captura y /demo c
   // Un servidor abierto deja a Node esperando aunque la prueba falle.
   t.after(() => own.close());
   const tab = await browser.tab();
+  // Lo que pudo dejar una versión anterior: al activarse, el trabajador lo borra.
+  await tab.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `if (navigator.serviceWorker && !navigator.serviceWorker.controller) caches.open('trenza').then((cache) => {
+      for (const old of ['/demo', '/?src=https://example.com/red.pkt', '/src/viejo.js']) cache.put(old, new Response('viejo'));
+    });`,
+  });
   // Sin ventana el registro falla de vez en cuando: la visita siguiente lo vuelve a intentar, como
   // pasa de verdad. Con tope, que un trabajador que no se instala colgaría la prueba.
   const working = 'Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 500, false))])';
@@ -1047,6 +1053,16 @@ test('sin conexión el visor sale de la caché: la portada, la captura y /demo c
   }
   const state = await tab.evaluate("navigator.serviceWorker.getRegistration().then((r) => r ? ['installing', 'waiting', 'active'].map((k) => `${k}=${r[k]?.state}`).join(' ') : 'sin registro')");
   assert.ok(ready, `el trabajador no quedó listo: ${state}; ${tab.problems.join(' / ')}`);
+
+  // Toda dirección devuelve el mismo index: se guarda 1 copia, al día, y no una por cada ?src=.
+  await tab.evaluate("caches.open('trenza').then((cache) => cache.delete('/'))");
+  await tab.open(`${own.url}/?src=/showcase/red-supermercado.pkt`);
+  await tab.waitFor("document.querySelectorAll('svg.topology .node').length === 71");
+  const pages = `caches.open('trenza').then((cache) => cache.keys()).then((saved) => saved.map(({ url }) => url.slice(location.origin.length))
+    .filter((path) => path.includes('?') || !path.includes('.') || path === '/src/viejo.js').join(' '))`;
+  await tab.waitFor(`${pages}.then((found) => found === '/')`, 5000).catch(async (error) => {
+    throw new Error(`${error.message}; ${await tab.evaluate(pages)}`);
+  });
   own.close();
 
   // Sólo se visitó /demo, así que la imagen de la portada no quedó guardada: sin recuadro roto.
