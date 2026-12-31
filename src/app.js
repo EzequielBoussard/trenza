@@ -1054,6 +1054,7 @@ function forgetFile() {
   state.categoryFilter = null;
   delete document.body.dataset.view;
   elements.peek.hidden = true;
+  elements.exportDialog.close();
 }
 
 function closeFile() {

@@ -1172,6 +1172,20 @@ test('cerrar el diálogo de exportar frena la vista previa, y un exporte que fal
   await tab.close();
 });
 
+test('abrir otro archivo cierra el diálogo de exportar, que muestra el anterior', { skip, timeout: 60000 }, async () => {
+  const tab = await browser.tab();
+  await openFile(tab, 'red.pkt', buildLegacyFile(LAB));
+  await tab.evaluate("document.querySelector('[data-export]').click()");
+  assert.equal(await tab.evaluate("document.querySelector('[data-export-dialog]').open"), true);
+  // Soltar un archivo sobre la página anda también con el diálogo abierto.
+  const capture = readFileSync(new URL('../showcase/captura-ejemplo.pcap', import.meta.url));
+  await tab.chooseFile('[data-file-input]', saveFile('captura.pcap', capture));
+  await tab.waitFor("document.querySelectorAll('.packet-row').length === 30");
+  assert.equal(await tab.evaluate("document.querySelector('[data-export-dialog]').open"), false);
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
 test('el diálogo de exportar arranca con el formato y la medida de la última vez', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab({ storage: { 'trenza.export': JSON.stringify({ network: { format: 'jpg', size: 'qhd', guide: false, transparent: false } }) } });
   await openFile(tab, 'red.pkt', buildLegacyFile(LAB));
