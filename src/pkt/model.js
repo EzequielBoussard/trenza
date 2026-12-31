@@ -6,9 +6,8 @@ const DEVICE_CATEGORIES = [
   { match: /switch|bridge|\bhub/i, category: 'switch' },
   { match: /access\s*point|wireless|wrt|wrs|repeater|home\s*gateway/i, category: 'wireless' },
   { match: /server/i, category: 'server' },
-  { match: /laptop|tablet|pda|smartphone|phone/i, category: 'endpoint' },
-  { match: /\bpc\b|desktop|printer|tv|thin\s*client/i, category: 'endpoint' },
-  { match: /cloud|wan|dsl|cable\s*modem|modem|cell\s*tower/i, category: 'cloud' },
+  { match: /laptop|tablet|pda|phone|\bpc\b|desktop|printer|tv|thin\s*client/i, category: 'endpoint' },
+  { match: /cloud|wan|dsl|modem|cell\s*tower/i, category: 'cloud' },
   { match: /firewall|asa|security\s*appliance/i, category: 'security' },
   { match: /\bmcu|\bsbc|\biot|\bplc\b|\bhmi\b|sensor|actuator|smart/i, category: 'iot' },
 ];
@@ -325,8 +324,7 @@ export function printable(text) {
   return text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, (char) => `^${String.fromCharCode(char.charCodeAt(0) + 64)}`);
 }
 
-// Una actividad (.pka) guarda la red en el estado en que se guardó, la inicial y la de respuesta;
-// se muestra la primera, que es la que abre Packet Tracer. Las instrucciones son páginas HTML.
+// Las de una actividad (.pka), en páginas de HTML.
 function readInstructions(root) {
   const activity = childNamed(root, 'ACTIVITY');
   const instructions = activity ? childNamed(activity, 'INSTRUCTIONS') : null;
@@ -346,7 +344,8 @@ export function buildNetworkModel(xmlText) {
   if (!network) throw new Error(t('error.noTopology'));
   const { devices, links } = readNetwork(network, readPlaces(root));
 
-  // Una actividad guarda también la red con la que arranca el alumno; la de respuesta no se lee.
+  // Una actividad guarda 3 redes: la que abre Packet Tracer, que es la que se muestra, la inicial y la de
+  // respuesta, que no se lee.
   const start = root.tagName === 'PACKETTRACER5_ACTIVITY' ? childrenNamed(root, 'PACKETTRACER5')[1] : null;
   const startNetwork = start?.getElementsByTagName('NETWORK')[0];
 

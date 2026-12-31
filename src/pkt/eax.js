@@ -15,36 +15,31 @@ function shiftLeftOne(block) {
 }
 
 function cmacSubkeys(cipher) {
-  const zero = new Uint8Array(BLOCK_SIZE);
-  const l = cipher.encryptBlock(zero, new Uint8Array(BLOCK_SIZE));
-  const k1 = shiftLeftOne(l);
+  const block = new Uint8Array(BLOCK_SIZE);
+  const k1 = shiftLeftOne(cipher.encryptBlock(block, block));
   return [k1, shiftLeftOne(k1)];
 }
 
 function cmac(cipher, subkeys, message) {
   const [k1, k2] = subkeys;
   const state = new Uint8Array(BLOCK_SIZE);
-  const scratch = new Uint8Array(BLOCK_SIZE);
   const complete = message.length > 0 && message.length % BLOCK_SIZE === 0;
   const fullBlocks = complete ? message.length / BLOCK_SIZE - 1 : Math.floor(message.length / BLOCK_SIZE);
 
   for (let block = 0; block < fullBlocks; block++) {
     const offset = block * BLOCK_SIZE;
     for (let i = 0; i < BLOCK_SIZE; i++) state[i] ^= message[offset + i];
-    cipher.encryptBlock(state, scratch);
-    state.set(scratch);
+    cipher.encryptBlock(state, state);
   }
 
-  const tailOffset = fullBlocks * BLOCK_SIZE;
-  const tailLength = message.length - tailOffset;
+  const tail = message.subarray(fullBlocks * BLOCK_SIZE);
   const last = new Uint8Array(BLOCK_SIZE);
-  last.set(message.subarray(tailOffset, tailOffset + tailLength));
-  if (!complete) last[tailLength] = 0x80;
+  last.set(tail);
+  if (!complete) last[tail.length] = 0x80;
   const pad = complete ? k1 : k2;
 
   for (let i = 0; i < BLOCK_SIZE; i++) state[i] ^= last[i] ^ pad[i];
-  cipher.encryptBlock(state, scratch);
-  return scratch.slice();
+  return cipher.encryptBlock(state, state);
 }
 
 // OMAC^t: CMAC del mensaje precedido por t codificado en un bloque big-endian.

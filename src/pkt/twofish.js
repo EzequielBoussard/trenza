@@ -171,6 +171,7 @@ export class Twofish {
       Int32Array.from({ length: 256 }, (_, value) => h(value << shift, sboxKey) ^ (shift ? zero : 0)));
   }
 
+  // Lee el bloque entero antes de escribir: `output` puede ser el mismo arreglo.
   encryptBlock(input, output) {
     const s = this.sbox;
     const k = this.subkeys;

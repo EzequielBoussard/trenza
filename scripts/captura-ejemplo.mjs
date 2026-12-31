@@ -83,8 +83,6 @@ function ethernet(destination, source, type, payload) {
   return bytes(frame, Array(60 - frame.length).fill(0));
 }
 
-// DHCP
-
 const DHCP_OPTION = { mask: 1, router: 3, dns: 6, hostname: 12, domain: 15, requested: 50, lease: 51, type: 53, server: 54, parameters: 55, client: 61 };
 const xid = 0x5c1e0b93;
 
@@ -115,8 +113,6 @@ const serverOptions = [
   ['domain', ascii('example.net')],
 ];
 
-// DNS
-
 const qname = (name) => [...name.split('.').flatMap((label) => [label.length, ...ascii(label)]), 0];
 const RECORD = { A: 1, AAAA: 28 };
 
@@ -130,8 +126,6 @@ function dnsAnswer(id, name, type, address) {
     0xc0, 0x0c, u16(RECORD[type]), u16(1), u32(3217), u16(data.length), data,
   );
 }
-
-// ICMP y NTP
 
 function echo(type, id, sequence, sentAt) {
   const seconds = Math.floor(sentAt / 1e6);
@@ -147,8 +141,6 @@ function ntpTime(microseconds) {
   const fraction = Math.floor(((microseconds % 1e6) / 1e6) * 2 ** 32);
   return [...u32(seconds), ...u32(fraction)];
 }
-
-// Línea de tiempo
 
 const packets = [];
 let clock = Date.UTC(2024, 3, 16, 13, 5, 42) * 1000 + 318214;

@@ -20,10 +20,7 @@ const PCAPNG_MIN_LENGTH = new Map([
   [PCAPNG_ENHANCED_PACKET, 32],
 ]);
 
-function readPcap(view, bytes) {
-  const magic = view.getUint32(0, false);
-  const format = PCAP_MAGICS[magic];
-  const little = format.littleEndian;
+function readPcap(view, bytes, { littleEndian: little, precision }) {
   // Los 16 bits de arriba dicen si cada trama trae al final su control de errores.
   const linkType = view.getUint32(20, little) & 0xffff;
 
@@ -39,8 +36,7 @@ function readPcap(view, bytes) {
 
     packets.push({
       index: packets.length + 1,
-      timestamp: seconds + fraction / format.precision,
-      capturedLength,
+      timestamp: seconds + fraction / precision,
       originalLength,
       linkType,
       bytes: bytes.subarray(offset, offset + capturedLength),
@@ -106,7 +102,6 @@ function readPcapng(view, bytes) {
       packets.push({
         index: packets.length + 1,
         timestamp: (high * 2 ** 32 + low) / divisor,
-        capturedLength,
         originalLength,
         linkType: descriptor.linkType,
         bytes: bytes.subarray(body + 20, body + 20 + capturedLength),
@@ -118,7 +113,6 @@ function readPcapng(view, bytes) {
       packets.push({
         index: packets.length + 1,
         timestamp: 0,
-        capturedLength,
         originalLength,
         linkType: descriptor.linkType,
         bytes: bytes.subarray(body + 4, body + 4 + capturedLength),
@@ -136,13 +130,16 @@ function readPcapng(view, bytes) {
   };
 }
 
+export function isCapture(bytes) {
+  if (bytes.length < 4) return false;
+  const magic = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, false);
+  return magic === PCAPNG_SECTION_HEADER || magic in PCAP_MAGICS;
+}
+
 export function decodeCapture(bytes) {
   if (bytes.length < 24) throw new Error(t('error.captureShort'));
+  if (!isCapture(bytes)) throw new Error(t('error.captureMagic'));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const magic = view.getUint32(0, false);
-
-  if (magic === PCAPNG_SECTION_HEADER) return readPcapng(view, bytes);
-  if (PCAP_MAGICS[magic]) return readPcap(view, bytes);
-
-  throw new Error(t('error.captureMagic'));
+  const format = PCAP_MAGICS[view.getUint32(0, false)];
+  return format ? readPcap(view, bytes, format) : readPcapng(view, bytes);
 }

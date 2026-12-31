@@ -168,7 +168,7 @@ const LINK_TYPES = {
 
 const hex4 = (value) => `0x${value.toString(16).padStart(4, '0')}`;
 
-// Texto de las flags TCP precalculado para las 256 combinaciones.
+// El texto de cada combinación de flags, que se arma la primera vez que aparece.
 const TCP_FLAG_TEXT = [];
 
 function tcpFlags(bits) {
@@ -536,7 +536,7 @@ export function dissectPacket(packet) {
     source,
     destination,
     protocol,
-    summary: summary || t('packet.undissected', { bytes: packet.capturedLength }),
+    summary: summary || t('packet.undissected', { bytes: bytes.length }),
   };
 }
 

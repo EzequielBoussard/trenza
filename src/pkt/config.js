@@ -85,6 +85,9 @@ export function readInterfaces(configLines) {
 // Existen en todo switch; sólo se muestran si algún puerto las usa.
 const DEFAULT_VLANS = new Set(['1', '1002', '1003', '1004', '1005']);
 
+// En qué lista de la VLAN va un puerto, según para qué la usa.
+const VLAN_USES = { vlan: 'ports', voice: 'voice', native: 'native', dot1q: 'routed' };
+
 // Cruza las VLAN del XML (`declared`: número y nombre) con la running-config, que dice qué
 // puerto pertenece a cuál.
 export function readVlans(configLines, interfaces, declared = []) {
@@ -113,21 +116,11 @@ export function readVlans(configLines, interfaces, declared = []) {
   }
 
   for (const entry of interfaces) {
-    if (entry.vlan) {
-      define(entry.vlan).ports.push(entry.name);
-      named.add(entry.vlan);
-    }
-    if (entry.voice) {
-      define(entry.voice).voice.push(entry.name);
-      named.add(entry.voice);
-    }
-    if (entry.native) {
-      define(entry.native).native.push(entry.name);
-      named.add(entry.native);
-    }
-    if (entry.dot1q) {
-      define(entry.dot1q).routed.push(entry.name);
-      named.add(entry.dot1q);
+    for (const [use, list] of Object.entries(VLAN_USES)) {
+      const id = entry[use];
+      if (!id) continue;
+      define(id)[list].push(entry.name);
+      named.add(id);
     }
     for (const id of entry.trunk?.split(',') ?? []) {
       if (/^\d+$/.test(id)) named.add(define(id).id);

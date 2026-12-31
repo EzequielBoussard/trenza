@@ -4,7 +4,7 @@ import { compareNetworks, differenceCount } from './pkt/compare.js';
 import { buildNetworkModel } from './pkt/model.js';
 import { inSubnet, macDigits, parseQuery, vlanMembers } from './pkt/query.js';
 import { reviewNetwork } from './pkt/review.js';
-import { decodeCapture } from './pcap/decode.js';
+import { decodeCapture, isCapture } from './pcap/decode.js';
 import { dissectPacket } from './pcap/dissect.js';
 import { TopologyView } from './view/topology.js';
 import { byKindAndName, cablePath, labelFontsReady, selectVisible } from './view/graph.js';
@@ -155,12 +155,10 @@ function readFile(file) {
   return file.arrayBuffer().catch(() => { throw new Error(t('error.unreadable')); });
 }
 
-function looksLikeCapture(name, bytes) {
-  if (/\.(pcap|pcapng|cap)$/i.test(name)) return true;
-  if (bytes.length < 4) return false;
-  const magic = (bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3];
-  return [0x0a0d0d0a, 0xa1b2c3d4, 0xd4c3b2a1, 0xa1b23c4d, 0x4d3cb2a1].includes(magic >>> 0);
-}
+const looksLikeCapture = (name, bytes) => /\.(pcap|pcapng|cap)$/i.test(name) || isCapture(bytes);
+
+// Con otro botón o con una tecla el enlace es del navegador, que lo abre en otra pestaña o lo guarda.
+const isPlainClick = (event) => event.button === 0 && !event.shiftKey && !isShortcut(event);
 
 function searchBox(key, value) {
   const search = createElement('input', 'rail__search');
@@ -208,7 +206,7 @@ function renderDeviceList(term = '') {
     if (state.comparison) compareWith(state.comparison.before, state.comparison, true);
     state.review = reviewNetwork(selectVisible(state.model, state.showInfrastructure).devices);
     state.topology.markFindings(flaggedIds());
-    draw(search.value);
+    draw();
     // En la guía del resumen la infraestructura se puede elegir sólo si está a la vista.
     if (!state.selectedDeviceId) showNetworkSummary();
   });
@@ -241,9 +239,9 @@ function renderDeviceList(term = '') {
   // Cada ficha escucha su clic, todas con la misma función: con la escucha en la lista, el lector
   // la anuncia como "clickable".
   const choose = (event) => chooseDevice(event.currentTarget.dataset.id);
-  const draw = (term) => {
+  const draw = () => {
     list.replaceChildren();
-    const filter = deviceFilter(term);
+    const filter = deviceFilter(search.value);
     const visible = state.ordered.filter(canPick);
     const matches = filter ? visible.filter(filter) : visible;
     state.topology.markMatches(filter ? new Set(matches.map((device) => device.id)) : null);
@@ -276,12 +274,12 @@ function renderDeviceList(term = '') {
   state.announcer = announcer;
   elements.rail.append(announcer.region);
   search.addEventListener('input', () => {
-    const { shown, total } = draw(search.value);
+    const { shown, total } = draw();
     markExpander();
     markFilters(search.value);
     announcer.say(shown === 0 ? t('rail.noMatches') : t('rail.matches', { shown, total: countOf('devices', total) }));
   });
-  draw(term);
+  draw();
 }
 
 // La lista cambia sin mover el foco del buscador: el lector oye cuántos quedan al dejar de tipear.
@@ -866,7 +864,7 @@ function wireFileInput() {
   // clic común abre el ejemplo sin recargar.
   for (const trigger of document.querySelectorAll('[data-example]')) {
     trigger.addEventListener('click', (event) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+      if (!isPlainClick(event)) return;
       event.preventDefault();
       openExample(trigger.dataset.example);
     });
@@ -1087,7 +1085,7 @@ function wireActions() {
 
   // El logo es un enlace a / para que funcione sin JavaScript y en otra pestaña.
   elements.home.addEventListener('click', (event) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+    if (!isPlainClick(event)) return;
     event.preventDefault();
     weave(elements.home);
     closeFile();
