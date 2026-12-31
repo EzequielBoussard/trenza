@@ -2,19 +2,11 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const escape = (text) => String(text).replace(/[&<>"]/g, (character) => ESCAPES[character]);
 const round = (value) => Math.round(value * 100) / 100;
 
-function parseFont(shorthand) {
-  const match = shorthand.match(/^(\d+)?\s*(\d+(?:\.\d+)?)px\s+(.+)$/);
-  if (!match) return { weight: 400, size: 13, family: 'sans-serif' };
-  return { weight: Number(match[1]) || 400, size: Number(match[2]), family: match[3] };
-}
-
 const ANCHORS = { left: 'start', center: 'middle', right: 'end' };
+const PROPERTIES = ['fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'font', 'textAlign'];
 
 // Imita la API de CanvasRenderingContext2D pero arma SVG. El diagrama se dibuja con el
 // mismo código para PNG y SVG.
-
-const PROPERTIES = ['fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'font', 'textAlign'];
-
 export class SvgContext {
   constructor() {
     this.elements = [];
@@ -29,7 +21,7 @@ export class SvgContext {
       globalAlpha: 1,
       font: '400 13px sans-serif',
       textAlign: 'left',
-      dash: null,
+      dash: '',
       offsetX: 0,
       offsetY: 0,
       scale: 1,
@@ -78,7 +70,7 @@ export class SvgContext {
   }
 
   setLineDash(pattern) {
-    this.state.dash = pattern && pattern.length > 0 ? pattern.join(' ') : null;
+    this.state.dash = pattern.join(' ');
   }
 
   beginPath() {
@@ -139,12 +131,12 @@ export class SvgContext {
   }
 
   fillText(content, x, y, halo) {
-    const { weight, size, family } = parseFont(this.state.font);
-    const { strokeStyle, lineWidth, lineJoin, scale } = this.state;
+    const { font, textAlign, strokeStyle, lineWidth, lineJoin, scale } = this.state;
+    const [, weight, size, family] = font.match(/^(\d+) ([\d.]+)px (.+)$/);
     const [left, top] = this.point(x, y);
     this.elements.push(`<text x="${left}" y="${top}"`
       + ` ${this.fillAttributes()} font-family="${escape(family)}" font-size="${round(size * scale)}"`
-      + ` font-weight="${weight}" text-anchor="${ANCHORS[this.state.textAlign] || 'start'}"`
+      + ` font-weight="${weight}" text-anchor="${ANCHORS[textAlign]}"`
       + (halo ? ` paint-order="stroke" stroke="${strokeStyle}" stroke-width="${round(lineWidth * scale)}"`
         + ` stroke-linejoin="${lineJoin}"` : '')
       + `>${escape(content)}</text>`);
@@ -158,9 +150,8 @@ export class SvgContext {
   }
 
   toSvg({ width, height, title }) {
-    const box = { width: round(width), height: round(height) };
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${box.width} ${box.height}"`
-      + ` width="${box.width}" height="${box.height}" role="img" aria-label="${escape(title)}">\n`
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"`
+      + ` width="${width}" height="${height}" role="img" aria-label="${escape(title)}">\n`
       + `<title>${escape(title)}</title>\n${this.elements.join('\n')}\n</svg>\n`;
   }
 }

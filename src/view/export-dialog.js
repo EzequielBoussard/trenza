@@ -7,7 +7,7 @@ import { createExportPreview } from './export-preview.js';
 import {
   DEFAULT_PAPER,
   DEFAULT_RESOLUTION,
-  VECTOR_FORMATS,
+  allowsTransparency,
   canCopyImage,
   cleanExportName,
   copyNetworkImage,
@@ -18,7 +18,10 @@ import {
   suggestExportName,
 } from './export.js';
 
-const CAPTURE_NOTES = { csv: 'export.csvNote', pcap: 'export.pcapNote' };
+const NOTES = {
+  capture: { csv: 'export.csvNote', pcap: 'export.pcapNote' },
+  network: { csv: 'export.inventoryNote', svg: 'export.svgNote', pdf: 'export.pdfNote' },
+};
 
 // Formato, medida y casillas de la última vez, por tipo de archivo. Idioma y tema siguen al visor.
 const CHOICES_KEY = 'trenza.export';
@@ -94,23 +97,20 @@ function updateFormatFields(elements, state, preview) {
   }
 
   const format = elements.exportForm.elements.format.value;
-  const vector = VECTOR_FORMATS.includes(format);
   // El CSV de una red es el inventario: no lleva dibujo.
   const drawing = !capture && format !== 'csv';
+  const sized = drawing && format !== 'svg';
 
-  elements.transparentField.hidden = !drawing || format === 'jpg' || format === 'pdf';
+  elements.transparentField.hidden = !drawing || !allowsTransparency(format);
   elements.guideField.hidden = !drawing;
-  elements.sizeField.hidden = !drawing || vector;
-  if (drawing && !vector) updateSizeOptions(elements, state);
+  elements.sizeField.hidden = !sized;
+  if (sized) updateSizeOptions(elements, state);
 
   elements.languageField.hidden = format === 'pcap';
   elements.themeField.hidden = !drawing;
   elements.scopeField.hidden = !capture || state.packetSelection.length === 0;
   elements.exportCopy.hidden = !drawing || !['png', 'jpg'].includes(format) || !canCopyImage();
-  elements.exportNote.textContent = capture ? t(CAPTURE_NOTES[format] ?? '')
-    : !drawing ? t('export.inventoryNote')
-      : vector ? t('export.svgNote')
-        : format === 'pdf' ? t('export.pdfNote') : '';
+  elements.exportNote.textContent = t(NOTES[state.kind][format] ?? '');
 
   elements.previewPanel.hidden = !drawing;
   elements.exportDialog.classList.toggle('dialog--wide', drawing);
@@ -175,7 +175,7 @@ async function exportDiagram(model, setStatus, request) {
   setStatus('status.exporting', null, 'busy');
   await nextPaint();
   const result = await exportNetwork(model, request);
-  const message = VECTOR_FORMATS.includes(request.format) ? 'status.exportedVector'
+  const message = request.format === 'svg' ? 'status.exportedVector'
     : result.paper ? 'status.exportedPaper'
       : request.format === 'pdf' ? 'status.exportedPlain'
         : result.crowded > 0 ? 'status.exportedCrowded' : 'status.exported';

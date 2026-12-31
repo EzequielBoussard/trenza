@@ -117,8 +117,8 @@ function dataTable(headings, rows) {
   return scrollable(table);
 }
 
-// La máscara va debajo de la dirección y más tenue: en una columna aparte la tabla no entra en
-// el panel, y para quien sólo quiere saber la dirección es un dato secundario. Igual la descripción o la MAC.
+// La máscara va debajo de la dirección, y la descripción o la MAC debajo del puerto: con una columna para
+// cada una la tabla no entra en el panel.
 function interfaceTable(interfaces) {
   return dataTable(['table.interface', 'table.address', 'table.state'], interfaces.flatMap((entry) => {
     const addresses = entry.addresses.length > 0 ? entry.addresses : [{ address: '-' }];

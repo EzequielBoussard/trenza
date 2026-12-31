@@ -57,6 +57,11 @@ async function openFile(tab, name, bytes) {
   });
 }
 
+async function pickDevice(tab, name) {
+  await tab.evaluate(`[...document.querySelectorAll('.device-chip')].find((chip) => chip.textContent.startsWith('${name}')).click()`);
+  await tab.waitFor(`document.querySelector('.panel-head__title')?.textContent === '${name}'`);
+}
+
 // El texto de cada celda de una tabla del panel, con el renglón secundario entre paréntesis.
 const tableOf = (title) => `(() => {
   const section = [...document.querySelectorAll('.panel section')].find((s) => s.querySelector('h3').textContent === '${title}');
@@ -146,15 +151,11 @@ test('la red de ejemplo abre en /demo sin errores ni bloqueos de la política', 
   assert.equal(await tab.evaluate("document.activeElement === document.querySelector('.review__show')"), true);
 
   // En el archivo real: una tablet dice qué es cada puerto, y un switch sin configurar no lista sus MAC.
-  const pick = async (name) => {
-    await tab.evaluate(`[...document.querySelectorAll('.rail button')].find((b) => b.textContent.startsWith('${name}')).click()`);
-    await tab.waitFor(`document.querySelector('.panel-head__title')?.textContent === '${name}'`);
-  };
-  await pick('Pos Inalambrico');
+  await pickDevice(tab, 'Pos Inalambrico');
   assert.deepEqual((await tab.evaluate(tableOf('Interfaces'))).map(([port, , state]) => `${port.split(' ')[0]} ${state}`),
     ['Wi-Fi Up', '3G/4G Up', 'Bluetooth Down']);
   assert.equal((await tab.evaluate(FACTS))['Wi-Fi network'], 'Super Uruguayo WiFi', 'no tiene cables: es lo que la une a la red');
-  await pick('Switch 1 Camaras IP');
+  await pickDevice(tab, 'Switch 1 Camaras IP');
   assert.equal(await tab.evaluate(tableOf('Interfaces')), null);
   const cabled = await tab.evaluate("[...document.querySelectorAll('.connections__port')].map((port) => port.textContent)");
   assert.equal(cabled.length, 22);
@@ -235,7 +236,7 @@ test('plegar el panel de detalles agranda el diagrama, y "Show details" lo vuelv
   })()`), ['none', 'false', true, '1'], 'el reparto nuevo rehace el botón: el foco tiene que seguir en él');
 
   // Con el panel plegado, elegir un equipo ofrece sus detalles en la franja de los controles.
-  await tab.evaluate("[...document.querySelectorAll('.rail button')].find((b) => b.textContent.startsWith('Router Principal')).click()");
+  await pickDevice(tab, 'Router Principal');
   await tab.waitFor("getComputedStyle(document.querySelector('[data-peek]')).display === 'block'");
   assert.equal(await tab.evaluate(nodesUnder('[data-peek]')), 0, '"Ver detalles" tapa equipos');
   await tab.evaluate("document.querySelector('[data-peek]').click()");
@@ -300,8 +301,7 @@ test('cada equipo de la lista y del diagrama escucha su propio clic', { skip, ti
   // Un clic sobre el dibujo de un equipo, o sobre su ficha, lo sigue eligiendo.
   await tab.evaluate("document.querySelector('svg.topology .node[data-id] .node__disc').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
   await tab.waitFor("document.querySelector('.panel-head__title')?.textContent === document.querySelector('svg.topology .node').getAttribute('aria-label').split(',')[0]");
-  await tab.evaluate("[...document.querySelectorAll('.device-chip')].find((b) => b.textContent.startsWith('PC16')).click()");
-  await tab.waitFor("document.querySelector('.panel-head__title')?.textContent === 'PC16'");
+  await pickDevice(tab, 'PC16');
   assert.equal(await tab.evaluate("document.querySelector('.rail__expand').getAttribute('aria-label')"), 'List of devices');
   assert.deepEqual(tab.problems, []);
   await tab.close();
@@ -552,12 +552,8 @@ test('un equipo sin IOS muestra IPv6, puertas de enlace, Wi-Fi y DHCP, y un rout
   ], [linkXml('save-ref-id:1', 'Ethernet 1', 'save-ref-id:2', 'FastEthernet0')]);
   const tab = await browser.tab({ width: 1366, height: 768 });
   await openFile(tab, 'casa.pkt', buildLegacyFile(network));
-  const pick = async (name) => {
-    await tab.evaluate(`[...document.querySelectorAll('.device-chip')].find((chip) => chip.textContent.startsWith('${name}')).click()`);
-    await tab.waitFor(`document.querySelector('.panel-head__title')?.textContent === '${name}'`);
-  };
 
-  await pick('PC1');
+  await pickDevice(tab, 'PC1');
   assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [
     ['FastEthernet', '192.168.0.100 (255.255.255.0 · DHCP)', 'Up'], ['FastEthernet', '2001:DB8:1::10/64', 'Up'],
   ]);
@@ -565,21 +561,21 @@ test('un equipo sin IOS muestra IPv6, puertas de enlace, Wi-Fi y DHCP, y un rout
   assert.deepEqual([wired.Gateway, wired['Wi-Fi network']], ['192.168.0.1, FE80::1', undefined]);
   assert.equal(await tab.evaluate(tableOf('DHCP')), null);
 
-  await pick('Tablet');
+  await pickDevice(tab, 'Tablet');
   assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [
     ['Wi-Fi (0001.6343.A203)', 'dhcp', 'Up'], ['Bluetooth (0001.6343.A204)', '-', 'Down'], ['management (0001.6343.A205)', '10.0.0.2 (255.0.0.0)', 'Up'],
   ]);
   const wireless = await tab.evaluate(FACTS);
   assert.deepEqual([wireless.Gateway, wireless['Wi-Fi network']], [undefined, 'Familia']);
 
-  await pick('Casa');
+  await pickDevice(tab, 'Casa');
   assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [
     ['Ethernet (0001.6343.A201)', '-', 'Up'], ['Wi-Fi (0001.6343.A202)', '-', 'Up'], ['LAN', '192.168.0.1 (255.255.255.0)', 'Up'],
   ]);
   assert.equal((await tab.evaluate(FACTS))['Wi-Fi network'], 'Familia, Visitas');
   assert.deepEqual(await tab.evaluate(tableOf('DHCP')), [['linksysPool', '192.168.0.0/24 (192.168.0.100 - 192.168.0.149)', '192.168.0.1']]);
 
-  await pick('Servidor');
+  await pickDevice(tab, 'Servidor');
   assert.deepEqual(await tab.evaluate(tableOf('DHCP')), [['Ventas', '192.168.10.0/24 (192.168.10.2)', '192.168.10.1 (DNS 192.0.2.53)']]);
 
   // En el diagrama va la primera dirección que se conoce, y el buscador encuentra también la IPv6.
@@ -756,16 +752,14 @@ test('una actividad muestra sus instrucciones limpias y la configuración de IOS
     injected: null,
   });
 
-  await tab.evaluate("[...document.querySelectorAll('.rail button')].find((b) => b.textContent.startsWith('S1')).click()");
-  await tab.waitFor("document.querySelector('.panel-head__title')?.textContent === 'S1'");
+  await pickDevice(tab, 'S1');
   const vlans = await tab.evaluate(`[...document.querySelectorAll('.panel section')].find((s) => s.querySelector('h3').textContent === 'VLANs').querySelector('table').innerText`);
   assert.match(vlans, /voice ports/i);
   assert.match(vlans, /40\s+,?\s*Voz\s+-\s+Fa0\/1/);
   assert.match(vlans, /Gi0\/1 \(native\)/);
   assert.match(await tab.evaluate("document.querySelector('.panel pre.code-block').textContent"), /banner motd \^CSolo personal/);
 
-  await tab.evaluate("[...document.querySelectorAll('.rail button')].find((b) => b.textContent.startsWith('R1')).click()");
-  await tab.waitFor("document.querySelector('.panel-head__title')?.textContent === 'R1'");
+  await pickDevice(tab, 'R1');
   const router = await tab.evaluate("document.querySelector('.panel').innerText");
   assert.match(router, /router-id 1\.1\.1\.1/);
   assert.match(router, /GigabitEthernet0\/0\/0 area 0/);
@@ -799,10 +793,6 @@ test('la tabla de interfaces nombra cada puerto y los cables van por orden de pu
   ]);
   const tab = await browser.tab();
   await openFile(tab, 'puertos.pkt', buildLegacyFile(network));
-  const pick = async (name) => {
-    await tab.evaluate(`[...document.querySelectorAll('.rail button')].find((b) => b.textContent.startsWith('${name}')).click()`);
-    await tab.waitFor(`document.querySelector('.panel-head__title')?.textContent === '${name}'`);
-  };
 
   // Un puerto apagado con un cable se avisa aunque no tenga dirección.
   const findings = await tab.evaluate("[...document.querySelectorAll('.review__item')].map((item) => item.textContent)");
@@ -810,12 +800,12 @@ test('la tabla de interfaces nombra cada puerto y los cables van por orden de pu
   assert.match(findings[0], /^S1 has FastEthernet0\/2 shut down, but a cable connects it to PC2\./);
 
   // Del switch, sólo lo que dice algo: ni las MAC de sus puertos ni el Vlan1 apagado de fábrica.
-  await pick('S1');
+  await pickDevice(tab, 'S1');
   assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [['FastEthernet0/2 (Sala 2)', '-', 'Down']]);
   assert.deepEqual(await tab.evaluate("[...document.querySelectorAll('.connections__port')].map((port) => port.textContent)"),
     ['FastEthernet0/2', 'FastEthernet0/10']);
 
-  await pick('PC1');
+  await pickDevice(tab, 'PC1');
   // Lo que lee un lector de pantalla: los 2 renglones de la celda, separados.
   assert.equal(await tab.evaluate("document.querySelector('.panel tbody td').textContent"), 'FastEthernet,\u00a00001.6343.A2B1');
   assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [
@@ -824,7 +814,7 @@ test('la tabla de interfaces nombra cada puerto y los cables van por orden de pu
   ]);
 
   // Sin tipo en el archivo, la MAC sigue siendo el nombre del renglón.
-  await pick('PC2');
+  await pickDevice(tab, 'PC2');
   assert.deepEqual(await tab.evaluate(tableOf('Interfaces')), [
     ['Wi-Fi (0001.6343.A2B2)', '192.0.2.11 (255.255.255.0)', 'Up'],
     ['0001.6343.A2B3', '-', 'Up'],
@@ -871,8 +861,7 @@ test('cada aviso de la revisión dice qué equipos, puertos y direcciones son', 
 test('una tabla o un bloque que se desplaza es una parada del tabulador con nombre', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab({ storage: { 'trenza.panel': JSON.stringify({ width: 280 }) } });
   await openFile(tab, 'red.pkt', buildLegacyFile(LAB));
-  await tab.evaluate("[...document.querySelectorAll('.rail button')].find((b) => b.textContent.startsWith('S1')).click()");
-  await tab.waitFor("document.querySelector('.panel-head__title')?.textContent === 'S1'");
+  await pickDevice(tab, 'S1');
 
   const config = await tab.evaluate(`(() => {
     const box = document.querySelector('.panel pre.code-block');
@@ -1183,7 +1172,7 @@ test('el buscador encuentra por subred y por VLAN, y el camino entre 2 equipos s
   assert.deepEqual(subnet, { rows: ['192.0.2.0/24,\u00a02 devices'], search: '192.0.2.0/24', pressed: 'true', chips: ['PC1', 'R1'] });
   assert.equal(await tab.evaluate("document.querySelector('[data-subnet]').click(), document.querySelector('.rail__search').value"), '');
 
-  await tab.evaluate("[...document.querySelectorAll('.rail button')].find((b) => b.textContent.startsWith('PC1')).click()");
+  await pickDevice(tab, 'PC1');
   await tab.waitFor("document.querySelector('.path select')");
   await tab.waitFor("document.querySelector('.rail [role=status]').textContent === 'PC1 selected'");
   const path = await tab.evaluate(`(() => {

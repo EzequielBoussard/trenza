@@ -126,22 +126,16 @@ function chromeFor(width) {
 
 export const allowsTransparency = (format) => format === 'png' || format === 'svg';
 
-const EXPORT_FORMATS = {
-  png: { extension: 'png', mime: 'image/png' },
-  jpg: { extension: 'jpg', mime: 'image/jpeg' },
-  svg: { extension: 'svg', mime: 'image/svg+xml', vector: true },
-  pdf: { extension: 'pdf', mime: 'application/pdf' },
-};
-
-export const VECTOR_FORMATS = Object.keys(EXPORT_FORMATS).filter((name) => EXPORT_FORMATS[name].vector);
+// Lo que Windows no admite en el nombre de un archivo.
+const FORBIDDEN = /[\\/:*?"<>|]/g;
 
 export function suggestExportName(fileName) {
-  return (fileName || 'red').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '-').trim() || 'red';
+  return (fileName || 'red').replace(/\.[^.]+$/, '').replace(FORBIDDEN, '-').trim() || 'red';
 }
 
 // Lo escrito a mano pasa por lo mismo, sin repetir la extensión si ya la trae.
 export function cleanExportName(typed, fileName) {
-  const name = typed.trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.(png|jpe?g|svg|pdf|csv|pcap)$/i, '').trim();
+  const name = typed.trim().replace(FORBIDDEN, '-').replace(/\.(png|jpe?g|svg|pdf|csv|pcap)$/i, '').trim();
   return name || suggestExportName(fileName);
 }
 
@@ -361,7 +355,7 @@ function measureDiagram(model, { showInfrastructure, guide, bounded }, chrome, m
     const { placed, stray } = partitionDevices(visible.devices, visible.links);
     const halfWidth = (device) => halfLabelWidth(device, measure);
     const { spanX, spanY } = measureBounds(placed);
-    const required = Math.max(spreadScaleFor(placed, halfWidth, { hubs: measure.hubs }), MIN_CONTENT_WIDTH / spanX);
+    const required = Math.max(spreadScaleFor(placed, halfWidth, measure.hubs), MIN_CONTENT_WIDTH / spanX);
     const spread = bounded ? Math.min(required, MAX_CONTENT_WIDTH / spanX, MAX_CONTENT_HEIGHT / spanY) : required;
 
     measure.fixed.set(key, {
@@ -454,34 +448,32 @@ const measurerFor = (model, showInfrastructure) =>
 function planExport(model, { showInfrastructure, guide, pixels, bounded = true, measure = measurerFor(model, showInfrastructure) }) {
   const shapeFor = (width) => measureDiagram(model, { showInfrastructure, guide, bounded }, chromeFor(width), measure);
   const shape = settledShape(shapeFor);
-  const labelCount = shape.placed.length + shape.stray.length;
-  if (!pixels) {
-    const natural = layoutInto(shape, shape.natural);
-    if (bounded || natural.crowded === 0) return { ...natural, scale: 1 };
-    // Sin techo, si quedó alguna encimada el dibujo crece de a 3 % hasta duplicarse.
-    const aspect = shape.natural.width / shape.natural.height;
-    const widths = Array.from({ length: NATURAL_STEPS + 1 }, (_, step) => shape.natural.width * NATURAL_GROWTH ** step);
-    const planAt = (width, limit) => layoutInto(shapeFor(width), { width, height: width / aspect }, limit);
-    return { ...tidiestWidth(widths, planAt, labelCount), scale: 1 };
+  const tidiest = (widths, aspect) => tidiestWidth(
+    widths,
+    (width, limit) => layoutInto(shapeFor(width), { width, height: width / aspect }, limit),
+    shape.placed.length + shape.stray.length,
+  );
+
+  if (pixels) {
+    const best = tidiest(designWidths(shape), pixels.width / pixels.height);
+    return { ...best, scale: pixels.width / best.design.width };
   }
 
-  const aspect = pixels.width / pixels.height;
-  const planAt = (width, limit) => layoutInto(shapeFor(width), { width, height: width / aspect }, limit);
-  const best = tidiestWidth(designWidths(shape), planAt, labelCount);
-  return { ...best, scale: pixels.width / best.design.width };
+  const natural = layoutInto(shape, shape.natural);
+  if (bounded || natural.crowded === 0) return { ...natural, scale: 1 };
+  // Sin techo, si quedó alguna encimada el dibujo crece de a 3 % hasta duplicarse.
+  const { width, height } = shape.natural;
+  const widths = Array.from({ length: NATURAL_STEPS + 1 }, (_, step) => width * NATURAL_GROWTH ** step);
+  return { ...tidiest(widths, width / height), scale: 1 };
 }
 
 // Sólo las medidas en las que la dirección queda por encima del piso de legibilidad.
 export function offeredSizes(model, { showInfrastructure, guide, format }) {
+  if (selectVisible(model, showInfrastructure).devices.length === 0) return [];
   // Un medidor para todas las medidas: lo que no depende del marco se calcula una sola vez.
   const measure = measurerFor(model, showInfrastructure);
-  let widths;
-  try {
-    const measured = (width) => measureDiagram(model, { showInfrastructure, guide, bounded: true }, chromeFor(width), measure);
-    widths = designWidths(settledShape(measured));
-  } catch {
-    return [];
-  }
+  const widths = designWidths(settledShape((width) =>
+    measureDiagram(model, { showInfrastructure, guide, bounded: true }, chromeFor(width), measure)));
 
   // La escala baja con el ancho de diseño: si el más angosto no se lee, ninguno; si el más
   // ancho se lee, cualquiera. Sólo en el medio hace falta buscar el ancho de verdad.
@@ -494,12 +486,8 @@ export function offeredSizes(model, { showInfrastructure, guide, format }) {
         : ADDRESS_SIZE * scale >= MIN_ADDRESS_SIZE;
     };
     if (!readable(widths[0])) return false;
-    if (readable(widths[widths.length - 1])) return true;
-    try {
-      return readable(planExport(model, { showInfrastructure, guide, pixels, measure }).design.width);
-    } catch {
-      return false;
-    }
+    return readable(widths[widths.length - 1])
+      || readable(planExport(model, { showInfrastructure, guide, pixels, measure }).design.width);
   };
 
   const candidates = format === 'pdf' ? PAPER_SIZES : EXPORT_RESOLUTIONS;
@@ -612,13 +600,10 @@ function paintDiagram(context, plan, { palette, title }) {
   });
 }
 
-function canvasToBlob(canvas, mime, quality) {
+// PNG no pierde nada y pasa por alto la calidad.
+function canvasToBlob(canvas, type) {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error(t('error.canvas')))),
-      mime,
-      quality,
-    );
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(t('error.canvas')))), type, JPEG_QUALITY);
   });
 }
 
@@ -719,10 +704,9 @@ export async function renderNetworkPreview(model, request, budget) {
 
 async function createNetworkExport(model, request) {
   const { format, name, size } = request;
-  const { extension, mime, vector } = EXPORT_FORMATS[format];
-  const fileName = `${name}.${extension}`;
+  const fileName = `${name}.${format}`;
 
-  if (vector) {
+  if (format === 'svg') {
     const { blob, plan, width, height } = await buildSvg(model, request);
     return { blob, fileName, crowded: plan.crowded, width, height };
   }
@@ -733,7 +717,7 @@ async function createNetworkExport(model, request) {
 
   const blob = format === 'pdf'
     ? await buildPdf(canvas, pointsPerPixel, name)
-    : await canvasToBlob(canvas, mime, format === 'jpg' ? JPEG_QUALITY : undefined);
+    : await canvasToBlob(canvas, format === 'jpg' ? 'image/jpeg' : 'image/png');
 
   return {
     blob,

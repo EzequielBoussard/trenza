@@ -259,7 +259,7 @@ export function measureBounds(devices) {
     if (device.y > maxY) maxY = device.y;
   }
 
-  return { minX, minY, spanX: maxX - minX || 1, spanY: maxY - minY || 1 };
+  return { minX, minY, maxX, maxY, spanX: maxX - minX || 1, spanY: maxY - minY || 1 };
 }
 
 // Cuánto puede estirarse un eje respecto del otro para llenar el marco sin franjas vacías.
@@ -369,14 +369,18 @@ const BLOCK_SLOTS = [0, BLOCK_STEP, BLOCK_STEP * 2];
 
 export const LABEL_REACH_BELOW = LABEL_GEOMETRY.addressBottom + HUB_GROWTH + BLOCK_SLOTS[BLOCK_SLOTS.length - 1];
 
+// Lo que necesitan 2 equipos, uno sobre el otro, para que la etiqueta de arriba no toque al de abajo.
+const VERTICAL_GAP = 76;
+const MAX_SPREAD = 3.5;
+
 // Escala mínima para que ningún par se pise. Alcanza con separarlos en un eje, así que de
 // cada par se toma el más barato y del conjunto, el peor caso.
-export function spreadScaleFor(devices, halfWidthOf, { verticalGap = 76, cap = 3.5, hubs = false } = {}) {
+export function spreadScaleFor(devices, halfWidthOf, hubs) {
   let required = 0;
 
   // Por altura: un par con más separación vertical que la mayor posible / required ya no puede
   // subir el máximo, y a partir de ahí tampoco los que siguen.
-  const widest = verticalGap + HUB_GROWTH;
+  const widest = VERTICAL_GAP + HUB_GROWTH;
   const sorted = [...devices].sort((a, b) => a.y - b.y);
   for (let i = 0; i < sorted.length; i++) {
     for (let j = i + 1; j < sorted.length; j++) {
@@ -388,23 +392,18 @@ export function spreadScaleFor(devices, halfWidthOf, { verticalGap = 76, cap = 3
       if (dx === 0 && dy === 0) continue;
 
       const byX = dx > 0 ? (halfWidthOf(a) + halfWidthOf(b) + LABEL_GEOMETRY.gap * 2) / dx : Infinity;
-      const byY = dy > 0 ? (verticalGap + labelLinesOf(a, hubs).grow) / dy : Infinity;
+      const byY = dy > 0 ? (VERTICAL_GAP + labelLinesOf(a, hubs).grow) / dy : Infinity;
       required = Math.max(required, Math.min(byX, byY));
     }
   }
 
-  return Math.min(cap, required);
+  return Math.min(MAX_SPREAD, required);
 }
 
 // Se guarda en el medidor, igual que los anchos, por la misma razón.
 function labelBox(device, measure) {
-  let boxes = measure.boxes;
-  if (!boxes) {
-    boxes = new WeakMap();
-    measure.boxes = boxes;
-  }
-
-  let box = boxes.get(device);
+  measure.boxes ??= new WeakMap();
+  let box = measure.boxes.get(device);
   if (box) return box;
 
   const address = firstAddress(device);
@@ -414,7 +413,7 @@ function labelBox(device, measure) {
     half: Math.max(nameWidth(device.name), address ? measure.addressWidth(address) : 0) / 2,
     bottom: (address ? LABEL_GEOMETRY.addressBottom : LABEL_GEOMETRY.nameBottom) + grow,
   };
-  boxes.set(device, box);
+  measure.boxes.set(device, box);
   return box;
 }
 
@@ -426,9 +425,12 @@ export function halfLabelWidth(device, measure) {
 const NEIGHBOURHOOD = LABEL_REACH_BELOW + LABEL_GEOMETRY.discRadius;
 
 // Una etiqueta encimada pesa 1000 y una bajada de renglón, 1.
+const CROWDED_WEIGHT = 1000;
+const weightOf = ({ offset, crowded }) => (crowded ? CROWDED_WEIGHT : 0) + (offset > 0 ? 1 : 0);
+
 export function untidiness(plan) {
   let total = 0;
-  for (const spot of plan.values()) total += (spot.crowded ? 1000 : 0) + (spot.offset > 0 ? 1 : 0);
+  for (const spot of plan.values()) total += weightOf(spot);
   return total;
 }
 
@@ -448,7 +450,7 @@ export function tidiestWidth(widths, attempt, labelCount) {
   // el límite en empate + 1, entre empatados gana el más angosto.
   const descending = [...widths].reverse();
   let best = attempt(descending[0], Infinity);
-  const crowded = Math.floor(best.untidiness / 1000);
+  const crowded = Math.floor(best.untidiness / CROWDED_WEIGHT);
   const stride = crowded > labelCount * CROWDED_SHARE ? COARSE_STRIDE : 1;
   for (let at = stride; at < descending.length; at += stride) {
     best = attempt(descending[at], best.untidiness + 1) ?? best;
@@ -535,9 +537,10 @@ export function planLabels(devices, positions, measure, limit = Infinity) {
 
     // Se reserva aunque haya quedado encimada: se dibuja igual.
     reserved[i] = { x1, x2, y1: y + LABEL_GEOMETRY.nameTop + offset, y2: y + box.bottom + offset };
-    plan.set(device.id, { offset, crowded: free === undefined });
+    const spot = { offset, crowded: free === undefined };
+    plan.set(device.id, spot);
 
-    penalty += (free === undefined ? 1000 : 0) + (offset > 0 ? 1 : 0);
+    penalty += weightOf(spot);
     if (penalty >= limit) return null;
   }
 
@@ -562,12 +565,7 @@ export function roomForLabels(placed, positions, rect, halfWidthOf, from, to) {
 
 // Lo que sobresalen las etiquetas a cada costado del dibujo con la escala dada.
 export function labelOverhang(placed, halfWidthOf, scale) {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  for (const device of placed) {
-    minX = Math.min(minX, device.x);
-    maxX = Math.max(maxX, device.x);
-  }
+  const { minX, maxX } = measureBounds(placed);
   let left = 0;
   let right = 0;
   for (const device of placed) {

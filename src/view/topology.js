@@ -146,11 +146,7 @@ function element(name, attributes = {}) {
 function linkElement(link, from, to, names, meters) {
   const thread = threadFor(link);
   const [solid, pale] = strandsOf(from, to);
-  const group = element('g', {
-    class: `link link--${thread}${link.functional ? '' : ' link--down'}`,
-    'data-from': link.from,
-    'data-to': link.to,
-  });
+  const group = element('g', { class: `link link--${thread}${link.functional ? '' : ' link--down'}` });
   group.append(
     // Invisible y ancho: un hilo de 1,4 unidades es imposible de apuntar para ver su aviso.
     element('line', { class: 'link__hit', x1: from.x, y1: from.y, x2: to.x, y2: to.y }),
@@ -247,6 +243,7 @@ export class TopologyView {
     this.selectedId = null;
     this.thread = null;
     this.nodes = new Map();
+    this.cables = new Map();
     this.order = [];
     this.measure = labelMeasurer();
     this.watchPanelShape();
@@ -262,7 +259,7 @@ export class TopologyView {
       const { x, y, scale } = this.target;
       if (x !== 0 || y !== 0 || scale !== 1) return;
       if (Math.abs(Math.log(this.panelAspect() / this.aspect)) < RESHAPE_THRESHOLD) return;
-      this.render(this.last.model, { showInfrastructure: this.last.showInfrastructure });
+      this.render(this.last.model, this.last);
     });
     this.shapeWatcher.observe(this.container);
   }
@@ -349,8 +346,11 @@ export class TopologyView {
 
     const names = new Map(visible.map((device) => [device.id, device.name]));
     const meters = new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 1 });
+    this.cables = new Map();
     for (const link of links) {
-      linkLayer.append(linkElement(link, positions.get(link.from), positions.get(link.to), names, meters));
+      const node = linkElement(link, positions.get(link.from), positions.get(link.to), names, meters);
+      this.cables.set(link, node);
+      linkLayer.append(node);
     }
 
     // Cada equipo escucha su clic, todos con la misma función: con la escucha en la capa, el lector
@@ -407,13 +407,7 @@ export class TopologyView {
     this.positions = positions;
     this.frame = { width, height };
     // El centro del lienzo entra en el rectángulo: la vista de apertura tiene que ser válida.
-    const points = [...positions.values(), { x: width / 2, y: height / 2 }];
-    this.bounds = {
-      minX: Math.min(...points.map((point) => point.x)),
-      maxX: Math.max(...points.map((point) => point.x)),
-      minY: Math.min(...points.map((point) => point.y)),
-      maxY: Math.max(...points.map((point) => point.y)),
-    };
+    this.bounds = measureBounds([...positions.values(), { x: width / 2, y: height / 2 }]);
     this.measurePixels(box);
 
     this.attachNavigation(viewport);
@@ -557,9 +551,7 @@ export class TopologyView {
       button.setAttribute('aria-pressed', String(own));
     }
     this.legend?.classList.toggle('has-active', Boolean(this.thread));
-    for (const link of this.svg.querySelectorAll('.link')) {
-      link.classList.toggle('is-active', link.classList.contains(`link--${this.thread}`));
-    }
+    for (const [link, node] of this.cables) node.classList.toggle('is-active', threadFor(link) === this.thread);
     this.svg.classList.toggle('has-selection', Boolean(this.thread));
   }
 
@@ -885,7 +877,7 @@ export class TopologyView {
   // franjas vacías); si no, se desliza hasta el encuadre entero y se ve de qué parte se venía.
   fit() {
     if (this.last && Math.abs(Math.log(this.panelAspect() / this.aspect)) > FIT_TOLERANCE) {
-      this.render(this.last.model, { showInfrastructure: this.last.showInfrastructure });
+      this.render(this.last.model, this.last);
     } else {
       this.target = { x: 0, y: 0, scale: 1 };
       this.glide();
@@ -952,21 +944,18 @@ export class TopologyView {
     this.paintThread();
 
     const neighbours = new Set([id]);
-    for (const link of this.svg.querySelectorAll('.link')) {
-      const touches = link.dataset.from === id || link.dataset.to === id;
-      link.classList.toggle('is-active', touches);
-      if (touches) {
-        neighbours.add(link.dataset.from);
-        neighbours.add(link.dataset.to);
-      }
+    for (const [link, node] of this.cables) {
+      const touches = link.from === id || link.to === id;
+      node.classList.toggle('is-active', touches);
+      if (touches) neighbours.add(link.from).add(link.to);
     }
-    for (const node of this.svg.querySelectorAll('.node')) {
-      const own = node.dataset.id === id;
+    for (const [each, node] of this.nodes) {
+      const own = each === id;
       node.classList.toggle('is-selected', own);
       if (own) node.setAttribute('aria-current', 'true');
       else node.removeAttribute('aria-current');
-      node.classList.toggle('is-neighbour', !own && neighbours.has(node.dataset.id));
-      node.classList.toggle('is-dimmed', !neighbours.has(node.dataset.id));
+      node.classList.toggle('is-neighbour', !own && neighbours.has(each));
+      node.classList.toggle('is-dimmed', !neighbours.has(each));
     }
     this.setTabStop(id);
     this.svg.classList.add('has-selection');
@@ -978,7 +967,7 @@ export class TopologyView {
     if (!this.svg) return;
 
     this.paintThread();
-    for (const node of this.svg.querySelectorAll('.node')) {
+    for (const node of this.nodes.values()) {
       node.classList.remove('is-selected', 'is-neighbour', 'is-dimmed');
       node.removeAttribute('aria-current');
     }
@@ -999,10 +988,8 @@ export class TopologyView {
     // Cada tramo del camino, en los 2 sentidos: el cable puede estar guardado al revés.
     const pairs = new Set((this.path ?? []).slice(1).flatMap((id, index) => [`${this.path[index]}|${id}`, `${id}|${this.path[index]}`]));
     this.svg.classList.toggle('has-path', Boolean(this.path));
-    for (const node of this.svg.querySelectorAll('.node')) node.classList.toggle('is-path', on.has(node.dataset.id));
-    for (const link of this.svg.querySelectorAll('.link')) {
-      link.classList.toggle('is-path', pairs.has(`${link.dataset.from}|${link.dataset.to}`));
-    }
+    for (const [id, node] of this.nodes) node.classList.toggle('is-path', on.has(id));
+    for (const [link, node] of this.cables) node.classList.toggle('is-path', pairs.has(`${link.from}|${link.to}`));
   }
 
   // Si algo del camino quedó fuera de la vista, se aleja lo justo para verlo entero, centrado.
@@ -1018,17 +1005,12 @@ export class TopologyView {
     });
     if (inside) return;
 
-    const xs = points.map((point) => point.x);
-    const ys = points.map((point) => point.y);
-    const box = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-    const fits = Math.min(
-      (width - margin * 2) / Math.max(1, box.right - box.left),
-      (height - margin * 2) / Math.max(1, box.bottom - box.top),
-    );
+    const { minX, minY, maxX, maxY, spanX, spanY } = measureBounds(points);
+    const fits = Math.min((width - margin * 2) / spanX, (height - margin * 2) / spanY);
     const next = Math.max(MIN_SCALE, Math.min(scale, fits));
     this.target = {
-      x: width / 2 - ((box.left + box.right) / 2) * next,
-      y: height / 2 - ((box.top + box.bottom) / 2) * next,
+      x: width / 2 - ((minX + maxX) / 2) * next,
+      y: height / 2 - ((minY + maxY) / 2) * next,
       scale: next,
     };
     this.glide();
@@ -1038,9 +1020,9 @@ export class TopologyView {
   markChanges(marks) {
     this.changes = marks;
     if (!this.svg) return;
-    for (const node of this.svg.querySelectorAll('.node')) {
-      node.classList.toggle('is-changed', Boolean(marks?.changed.has(node.dataset.id)));
-      node.classList.toggle('is-added', Boolean(marks?.added.has(node.dataset.id)));
+    for (const [id, node] of this.nodes) {
+      node.classList.toggle('is-changed', Boolean(marks?.changed.has(id)));
+      node.classList.toggle('is-added', Boolean(marks?.added.has(id)));
     }
   }
 
@@ -1050,8 +1032,8 @@ export class TopologyView {
     this.findings = ids;
     if (!this.svg) return;
     const suffix = `, ${t('panel.reviewFlag')}`;
-    for (const node of this.svg.querySelectorAll('.node')) {
-      const flagged = ids.has(node.dataset.id);
+    for (const [id, node] of this.nodes) {
+      const flagged = ids.has(id);
       const flag = node.querySelector('.node__flag');
       if (flagged === Boolean(flag)) continue;
       const label = node.getAttribute('aria-label');
@@ -1073,8 +1055,6 @@ export class TopologyView {
     this.matches = ids;
     if (!this.svg) return;
     this.svg.classList.toggle('has-search', ids !== null);
-    for (const node of this.svg.querySelectorAll('.node')) {
-      node.classList.toggle('is-match', ids !== null && ids.has(node.dataset.id));
-    }
+    for (const [id, node] of this.nodes) node.classList.toggle('is-match', ids !== null && ids.has(id));
   }
 }
