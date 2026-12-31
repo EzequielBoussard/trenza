@@ -131,9 +131,12 @@ test('la captura de ejemplo se filtra y se elige un paquete', { skip, timeout: 6
   const narrow = await browser.evaluate(`(() => {
     document.querySelector('.stage__table').style.width = '390px';
     const box = document.querySelector('.packet-scroller');
+    const rows = [...document.querySelectorAll('.packet-row')];
+    // Hasta que se muestra, una fila mide lo reservado y su detalle no entra.
+    for (const row of rows) row.style.contentVisibility = 'visible';
     return {
       sideways: box.scrollWidth - box.clientWidth,
-      below: [...document.querySelectorAll('.packet-row')].every(({ cells }) => (
+      below: rows.every(({ cells }) => (
         cells[6].getBoundingClientRect().top >= cells[2].getBoundingClientRect().bottom && cells[6].scrollHeight <= cells[6].clientHeight + 1
       )),
     };

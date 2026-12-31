@@ -338,6 +338,8 @@ test('donde la tabla de paquetes no entra, el detalle se lee entero debajo de su
       const heads = [...document.querySelectorAll('[role=grid] th')];
       const wrong = [];
       for (const row of document.querySelectorAll('.packet-row')) {
+        // Hasta que se muestra, una fila mide lo reservado y su detalle no entra.
+        row.style.contentVisibility = 'visible';
         const detail = row.lastElementChild;
         const own = detail.getBoundingClientRect();
         const say = (what) => wrong.push(row.dataset.index + ': ' + what);
