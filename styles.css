@@ -389,14 +389,12 @@ body[data-view='capture'] .masthead__format[data-format='capture'] {
 .masthead__file {
   grid-area: file;
   min-width: 0;
-  /* En /demo se pinta vacío hasta que llega el nombre; así la fila no crece después. */
-  min-height: 1em;
   margin: 0;
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 400;
-  line-height: 1;
+  line-height: 1.4;
   color: var(--text-muted);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1341,7 +1339,7 @@ body[data-dragging] .dropveil { display: grid; }
 
 .rail__hint {
   margin: 0;
-  padding: 0 1rem;
+  padding: 0 1rem 0.5rem;
   font-size: 0.75rem;
   color: var(--text-faint);
 }
@@ -2073,7 +2071,14 @@ button:is(.key__row, .pick-list__pick) { cursor: pointer; }
 .packet-scroller {
   height: 100%;
   overflow: auto;
+  container-type: inline-size;
+  /* El alto de los encabezados: si no, las flechas dejan debajo de ellos la fila a la que llevan. */
+  scroll-padding-top: 2rem;
+  font-size: 1rem;
 }
+
+/* Las direcciones IPv6 piden más lugar: los em de @container miden con la letra de esta caja. */
+.packet-scroller.has-ipv6 { font-size: 1.5rem; }
 
 .table--packets {
   min-width: 44rem;
@@ -2093,11 +2098,6 @@ button:is(.key__row, .pick-list__pick) { cursor: pointer; }
 
 /* Segundos y bytes en minúscula, aunque el renglón vaya en mayúsculas. */
 .panel-head__meta { text-transform: none; }
-
-/* En un teléfono el protocolo entra sin desplazarse; tiempo y bytes siguen en el panel del paquete. */
-@media (max-width: 40rem) {
-  .table--packets :is(th, td):is(:nth-child(2), :nth-child(6)) { display: none; }
-}
 
 .sortable {
   display: flex;
@@ -2132,6 +2132,7 @@ button:is(.key__row, .pick-list__pick) { cursor: pointer; }
 }
 
 @media (pointer: coarse) {
+  .packet-scroller { scroll-padding-top: 2.85rem; }
   .table--packets td { padding-block: 0.8rem; }
   .packet-row { height: 2.75rem; }
   .sortable { min-width: 44px; min-height: 44px; }
@@ -2143,6 +2144,7 @@ button:is(.key__row, .pick-list__pick) { cursor: pointer; }
 }
 
 .packet-row { cursor: pointer; }
+.packet-row:focus-visible { outline-offset: -2px; }
 
 .table--packets mark {
   padding: 0 1px;
@@ -2281,6 +2283,63 @@ button:is(.key__row, .pick-list__pick) { cursor: pointer; }
   color: var(--text-muted);
 }
 
+/* Donde ese piso no entra (un teléfono, o las 3 columnas en 1280 px) el detalle va debajo de su fila.
+   Cada fila es una grilla aparte: las medidas no salen del contenido para que las columnas coincidan. */
+@container (max-width: 44em) {
+  .table--packets,
+  .table--packets :is(thead, tbody) { display: block; min-width: 0; }
+
+  .table--packets thead { position: sticky; top: 0; z-index: 1; }
+
+  .table--packets tr {
+    --number: minmax(2.75rem, calc(var(--digits) * 1ch + 0.9rem));
+    --address: minmax(calc(15ch + 0.4rem), 1fr);
+    display: grid;
+    grid-template-columns: var(--number) calc(12ch + 0.4rem) var(--address) var(--address) 5.3rem 3.8rem;
+    height: auto;
+  }
+
+  .table--packets th { overflow: hidden; }
+  .table--packets th:last-child { display: none; }
+
+  /* Se ubican sólo las filas que se ven: con todas, escribir en el filtro se siente lento en un teléfono. */
+  .packet-row {
+    border-bottom: 1px solid var(--line-soft);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 3rem;
+  }
+
+  .table--packets td {
+    padding-block: 0.4rem 0;
+    border: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .table--packets :is(td, .sortable) { padding-inline: 0.35rem 0; }
+  .table--packets :is(td:first-child, th:first-child .sortable) { padding-left: 0.7rem; }
+
+  /* El número ocupa los 2 renglones, y con él la barra de la fila elegida. */
+  .table--packets td:first-child { grid-row: span 2; }
+
+  .table--packets .table__detail {
+    display: -webkit-box;
+    grid-column: 2 / -1;
+    width: auto;
+    max-width: none;
+    margin: 0.1rem 0.7rem 0.4rem 0;
+    padding-top: 0;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* Tiempo y bytes siguen en el panel del paquete. */
+@container (max-width: 33rem) {
+  .table--packets tr { grid-template-columns: var(--number) var(--address) var(--address) minmax(2.75rem, 5.3rem); }
+  .table--packets :is(th, td):is(:nth-child(2), :nth-child(6)) { display: none; }
+}
+
 .empty-note {
   padding: 1.5rem;
   font-size: 0.82rem;
@@ -2395,7 +2454,8 @@ button:is(.key__row, .pick-list__pick) { cursor: pointer; }
 
   .rail > * { grid-column: 1 / -1; }
   .rail > .rail__search { grid-row: 1; grid-column: 1; width: auto; margin: 0.75rem 0 0.75rem 1rem; }
-  .rail.is-searching > .rail__search { grid-column: 1 / -1; margin-right: 1rem; }
+  .rail.is-searching > .rail__search,
+  body[data-view='capture'] .rail > .rail__search { grid-column: 1 / -1; margin-right: 1rem; }
   .rail > .rail__head { grid-row: 2; padding-top: 0; }
 
   .rail:not(.is-open):not(.is-searching) > .rail__head {

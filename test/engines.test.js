@@ -126,6 +126,19 @@ test('la captura de ejemplo se filtra y se elige un paquete', { skip, timeout: 6
   await browser.evaluate("document.querySelectorAll('.packet-row')[1].click(), true");
   await browser.waitFor(`document.querySelector('${statusOf}').textContent.startsWith('Packet ')`);
   assert.match(await browser.evaluate("document.querySelector('.panel-head__kind').textContent"), /^Packet \d+ · /);
+
+  // En el ancho de un teléfono el detalle baja debajo de su fila.
+  const narrow = await browser.evaluate(`(() => {
+    document.querySelector('.stage__table').style.width = '390px';
+    const box = document.querySelector('.packet-scroller');
+    return {
+      sideways: box.scrollWidth - box.clientWidth,
+      below: [...document.querySelectorAll('.packet-row')].every(({ cells }) => (
+        cells[6].getBoundingClientRect().top >= cells[2].getBoundingClientRect().bottom && cells[6].scrollHeight <= cells[6].clientHeight + 1
+      )),
+    };
+  })()`);
+  assert.deepEqual(narrow, { sideways: 0, below: true });
   assert.deepEqual(await problems(), []);
 });
 

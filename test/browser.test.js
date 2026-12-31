@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, serve } from './support/browser.js';
 import { activityXml, buildLegacyFile, deviceXml, linkXml, networkXml } from './support/files.js';
+import { toPcap } from '../src/pcap/encode.js';
 
 // Lo que depende del DOM se prueba en Chrome o Edge. Sin ninguno instalado se salta, salvo en CI:
 // ahí saltarse en silencio dejaría de probar la mitad del sitio sin que nadie lo note.
@@ -32,6 +33,14 @@ after(async () => {
   site?.close();
   if (folder) rmSync(folder, { recursive: true, force: true });
 });
+
+// Una pestaña que se presenta como teléfono: medidas de móvil y dedos en vez de mouse.
+async function phone(width, height) {
+  const tab = await browser.tab({ width, height });
+  await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+  await tab.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  return tab;
+}
 
 function saveFile(name, bytes) {
   const path = join(folder, name);
@@ -242,11 +251,7 @@ test('plegar el panel de detalles agranda el diagrama, y "Show details" lo vuelv
 
 test('al abrir ningún equipo queda bajo los controles, y apilado el diagrama mide lo que ocupa la red', { skip, timeout: 60000 }, async () => {
   for (const [width, height, touch] of [[1366, 768, false], [390, 844, true], [844, 390, true]]) {
-    const tab = await browser.tab({ width, height });
-    if (touch) {
-      await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
-      await tab.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    }
+    const tab = touch ? await phone(width, height) : await browser.tab({ width, height });
     await tab.open(`${site.url}/demo`);
     await tab.waitFor("document.querySelectorAll('svg.topology .node').length === 71");
     const { under, filled, gap, drawn, measured } = await tab.evaluate(`(async () => {
@@ -315,6 +320,143 @@ test('la tabla de paquetes entra en una notebook sin desplazarse de costado', { 
   assert.equal(scroll, client, 'la tabla es más ancha que su recuadro');
   assert.ok(cut, 'el detalle largo se corta con puntos');
   assert.match(title, /192\.0\.2\.23$/, 'cortado, el detalle entero queda en el título');
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
+test('donde la tabla de paquetes no entra, el detalle se lee entero debajo de su fila', { skip, timeout: 60000 }, async () => {
+  const few = ['#', 'Source', 'Destination', 'Protocol'];
+  const most = ['#', 'Time', 'Source', 'Destination', 'Protocol', 'Bytes'];
+  for (const [width, height, touch, columns] of [[390, 844, true, few], [360, 800, true, few], [667, 375, true, most], [1280, 720, false, most]]) {
+    const tab = touch ? await phone(width, height) : await browser.tab({ width, height });
+    await tab.open(`${site.url}/?src=/showcase/captura-ejemplo.pcap`);
+    await tab.waitFor("document.querySelectorAll('.packet-row').length === 30");
+    const seen = await tab.evaluate(`(() => {
+      const box = document.querySelector('.packet-scroller');
+      const shown = (cell) => cell.getClientRects().length > 0;
+      const textOf = (node) => { const range = document.createRange(); range.selectNodeContents(node); return range.getClientRects(); };
+      const heads = [...document.querySelectorAll('[role=grid] th')];
+      const wrong = [];
+      for (const row of document.querySelectorAll('.packet-row')) {
+        const detail = row.lastElementChild;
+        const own = detail.getBoundingClientRect();
+        const say = (what) => wrong.push(row.dataset.index + ': ' + what);
+        if (own.top < row.cells[2].getBoundingClientRect().bottom - 0.5) say('el detalle no va debajo');
+        if (own.right > box.getBoundingClientRect().right || detail.scrollWidth > detail.clientWidth || detail.scrollHeight > detail.clientHeight + 1) say('el detalle se corta');
+        for (const cell of [...row.cells].slice(0, -1).filter(shown)) {
+          const [text, ...more] = textOf(cell);
+          const head = textOf(heads[cell.cellIndex].querySelector('button').firstChild)[0];
+          if (more.length > 0) say(cell.textContent + ' sigue en otro renglón');
+          if (Math.abs(text.left - head.left) > 1) say(cell.textContent + ' no queda debajo de su encabezado');
+        }
+        // Safari deja de ver una tabla si sus filas se dibujan de otra forma: cada parte dice qué es.
+        if (row.getAttribute('role') !== 'row' || [...row.cells].some((cell) => cell.getAttribute('role') !== 'gridcell')) say('faltan los roles');
+      }
+      document.querySelector('.packet-row').focus();
+      const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      press('ArrowUp');
+      const walked = [document.activeElement.textContent];
+      for (let step = 0; step < heads.length; step++) {
+        press('ArrowRight');
+        if (walked.at(-1) !== document.activeElement.textContent) walked.push(document.activeElement.textContent);
+      }
+      return { overflow: box.scrollWidth - box.clientWidth, wrong, walked };
+    })()`);
+    assert.deepEqual(seen, { overflow: 0, wrong: [], walked: columns }, `${width}x${height}`);
+    assert.deepEqual(tab.problems, []);
+    await tab.close();
+  }
+});
+
+test('con direcciones IPv6 y más de 9999 paquetes el detalle se sigue leyendo, y las columnas coinciden', { skip, timeout: 60000 }, async () => {
+  const frame = (type, rest = '') => Uint8Array.from(Buffer.from(`020000000001020000000002${type}${rest}`, 'hex'));
+  const ipv6 = frame('86dd', '6000000000003b40' + '20010db885a3111122223a2e03707334' + '20010db8ffff11112222ff00a0428329');
+  const packets = Array.from({ length: 10001 }, (_, n) => {
+    const bytes = n < 9999 ? frame('88b5') : ipv6;
+    return { bytes, originalLength: bytes.length, linkType: 1, timestamp: n / 1000 };
+  });
+  const file = saveFile('muchos.pcap', Buffer.from(await toPcap(packets).blob.arrayBuffer()));
+
+  for (const [width, height, touch, stacked] of [[390, 844, true, true], [1366, 768, false, true], [1920, 1080, false, false]]) {
+    const tab = touch ? await phone(width, height) : await browser.tab({ width, height });
+    await tab.open(`${site.url}/`);
+    await tab.chooseFile('[data-file-input]', file);
+    await tab.waitFor("document.querySelectorAll('.packet-row').length > 0");
+    // Del último al primero: los números pasan de 5 cifras a 4.
+    await tab.evaluate("document.querySelector('.sortable').click(), document.querySelector('.sortable').click(), true");
+    const seen = await tab.evaluate(`(() => {
+      const box = document.querySelector('.packet-scroller');
+      const leftOf = (node) => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect().left; };
+      const head = leftOf(document.querySelectorAll('.sortable')[2].firstChild);
+      const rows = [...document.querySelectorAll('.packet-row')].slice(0, 5);
+      const [last] = rows;
+      return {
+        numbers: rows.map((row) => row.cells[0].textContent).join(' '),
+        overflow: box.scrollWidth - box.clientWidth,
+        stacked: last.lastElementChild.getBoundingClientRect().top >= last.cells[2].getBoundingClientRect().bottom,
+        shifted: rows.filter((row) => Math.abs(leftOf(row.cells[2]) - head) > 1).map((row) => row.dataset.index),
+      };
+    })()`);
+    assert.deepEqual(seen, { numbers: '10001 10000 9999 9998 9997', overflow: 0, stacked, shifted: [] }, `${width}x${height}`);
+    assert.deepEqual(tab.problems, []);
+    await tab.close();
+  }
+});
+
+test('la fila a la que llevan las flechas se ve entera, con su anillo de foco', { skip, timeout: 60000 }, async () => {
+  // De a una: en una pestaña que quedó atrás el foco no se dibuja.
+  for (const openTab of [() => browser.tab({ width: 1366, height: 700 }), () => phone(390, 844)]) {
+    const tab = await openTab();
+    await tab.open(`${site.url}/?src=/showcase/captura-ejemplo.pcap`);
+    await tab.waitFor("document.querySelectorAll('.packet-row').length === 30");
+    const hidden = await tab.evaluate(`(() => {
+      const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      const box = document.querySelector('.packet-scroller').getBoundingClientRect();
+      const hidden = [];
+      const look = () => {
+        const row = document.activeElement;
+        const own = row.getBoundingClientRect();
+        const style = getComputedStyle(row);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        if (own.top - ring < document.querySelector('[role=grid] th').getBoundingClientRect().bottom - 1) hidden.push(row.dataset.index + ' arriba');
+        if (own.bottom + ring > box.bottom + 1) hidden.push(row.dataset.index + ' abajo');
+        if (own.left - ring < box.left) hidden.push(row.dataset.index + ' a los costados');
+      };
+      document.querySelector('.packet-row').focus();
+      for (const key of ['ArrowDown', 'ArrowUp']) {
+        for (let step = 0; step < 29; step++) {
+          press(key);
+          look();
+        }
+      }
+      return hidden;
+    })()`);
+    assert.deepEqual(hidden, []);
+    assert.deepEqual(tab.problems, []);
+    await tab.close();
+  }
+});
+
+test('en un teléfono el buscador y la ayuda de la captura no van pegados a los bordes, y el nombre del archivo se ve entero', { skip, timeout: 60000 }, async () => {
+  const tab = await phone(390, 844);
+  await tab.open(`${site.url}/?src=/showcase/captura-ejemplo.pcap`);
+  await tab.waitFor("document.querySelectorAll('.packet-row').length === 30");
+  const { left, right, under, cut } = await tab.evaluate(`(() => {
+    const search = document.querySelector('.rail__search').getBoundingClientRect();
+    const hint = document.querySelector('.rail__hint').firstChild;
+    const range = document.createRange();
+    range.selectNodeContents(hint);
+    const file = document.querySelector('[data-file-name]');
+    return {
+      left: search.left,
+      right: innerWidth - search.right,
+      under: document.querySelector('.stage').getBoundingClientRect().top - range.getBoundingClientRect().bottom,
+      cut: file.scrollHeight - file.clientHeight,
+    };
+  })()`);
+  assert.equal(right, left, 'el buscador deja el mismo margen de los 2 lados');
+  assert.ok(under >= 8, `la ayuda termina a ${under} px de la tabla`);
+  assert.ok(cut <= 0, `al nombre del archivo le faltan ${cut} px de alto`);
   assert.deepEqual(tab.problems, []);
   await tab.close();
 });
@@ -852,9 +994,7 @@ async function stillPage(tab) {
 }
 
 test('en un teléfono un dedo desplaza la página aunque esté sobre el diagrama, y 2 lo mueven', { skip, timeout: 60000 }, async () => {
-  const tab = await browser.tab({ width: 390, height: 844 });
-  await tab.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await tab.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const tab = await phone(390, 844);
   await tab.open(`${site.url}/demo`);
   await tab.waitFor("document.querySelectorAll('svg.topology .node').length === 71");
   const state = "({ scroll: Math.round(scrollY), view: getComputedStyle(document.querySelector('svg.topology')).transform, scale: new DOMMatrix(getComputedStyle(document.querySelector('svg.topology')).transform).a, list: getComputedStyle(document.querySelector('.device-list')).display })";

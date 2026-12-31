@@ -75,6 +75,13 @@ function cell(className, text, needle) {
   return node;
 }
 
+// En una tabla angosta cada fila se dibuja como grilla (styles.css) y ahí Safari deja de ver una tabla:
+// cada parte dice qué es.
+function inGrid(role, node) {
+  node.setAttribute('role', role);
+  return node;
+}
+
 function formatTime(seconds, origin) {
   return Number.isFinite(seconds) ? (seconds - origin).toFixed(6) : '-';
 }
@@ -137,6 +144,8 @@ export class PacketTableView {
   load(packets, { filter = '', sort = null } = {}) {
     this.packets = packets;
     this.origin = packets.length > 0 ? packets[0].timestamp : 0;
+    // Más larga que una MAC, sólo una IPv6.
+    this.hasIpv6 = packets.some(({ source, destination }) => source?.length > 17 || destination?.length > 17);
     this.collator = collator();
     this.filter = filter.trim().toLowerCase();
     this.sort = sort;
@@ -167,7 +176,7 @@ export class PacketTableView {
     // draw() rehace los encabezados, así que el foco se devuelve al botón nuevo.
     const focused = this.container.contains(document.activeElement);
     this.refresh();
-    if (focused) this.headButtons()[index].focus();
+    if (focused) this.container.querySelectorAll('thead button')[index].focus();
   }
 
   // Si el texto nuevo contiene al anterior, se filtra sobre el resultado anterior. Una conversación
@@ -246,12 +255,13 @@ export class PacketTableView {
     table.setAttribute('role', 'grid');
     table.setAttribute('aria-multiselectable', 'true');
     table.setAttribute('aria-label', t('panel.packets'));
-    const head = createElement('thead');
-    const headRow = createElement('tr');
+    table.style.setProperty('--digits', String(this.packets.length).length);
+    const head = inGrid('rowgroup', createElement('thead'));
+    const headRow = inGrid('row', createElement('tr'));
 
     COLUMNS.forEach((column, index) => {
       const label = t(column.key);
-      const heading = createElement('th');
+      const heading = inGrid('columnheader', createElement('th'));
       const sorting = this.sort && this.sort.column === index;
 
       const button = createButton('sortable', label, () => this.sortByColumn(index));
@@ -267,11 +277,12 @@ export class PacketTableView {
     });
     head.append(headRow);
     headRow.addEventListener('keydown', (event) => this.navigateHead(event));
-    this.body = createElement('tbody');
+    this.body = inGrid('rowgroup', createElement('tbody'));
     this.body.addEventListener('keydown', (event) => this.navigate(event));
     table.append(head, this.body);
 
     const scroller = createElement('div', 'packet-scroller');
+    scroller.classList.toggle('has-ipv6', this.hasIpv6);
     scroller.append(table);
     this.container.append(scroller);
 
@@ -295,7 +306,7 @@ export class PacketTableView {
 
     const fragment = document.createDocumentFragment();
     for (const packet of slice) {
-      const row = createElement('tr', 'packet-row');
+      const row = inGrid('row', createElement('tr', 'packet-row'));
       row.dataset.index = String(packet.index);
       // Tabindex móvil: una sola parada para toda la tabla.
       row.tabIndex = -1;
@@ -311,6 +322,7 @@ export class PacketTableView {
         createElement('td', 'table__mono', String(packet.originalLength)),
         cell('table__detail', packet.summary, this.needleFor()),
       );
+      for (const own of row.cells) inGrid('gridcell', own);
       // Cortado con puntos, el detalle entero se lee al apuntarlo.
       row.lastElementChild.title = packet.summary;
       // Shift+clic selecciona texto por defecto.
@@ -345,14 +357,16 @@ export class PacketTableView {
     if (step === undefined || isShortcut(event)) return;
     event.preventDefault();
     if (event.key === 'ArrowUp' && row.sectionRowIndex === 0) {
-      this.headButtons()[this.sort?.column ?? 0].focus();
+      const buttons = this.headButtons();
+      (buttons.find((button) => button.parentElement.getAttribute('aria-sort') !== 'none') ?? buttons[0]).focus();
       return;
     }
     this.moveRow(row, step);
   }
 
+  // Los que se ven: una tabla angosta esconde columnas.
   headButtons() {
-    return [...this.container.querySelectorAll('thead button')];
+    return [...this.container.querySelectorAll('thead button')].filter((button) => button.getClientRects().length > 0);
   }
 
   // Izquierda y derecha entre columnas, abajo vuelve a la fila que tiene la parada.
