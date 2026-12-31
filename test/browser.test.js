@@ -1186,6 +1186,32 @@ test('abrir otro archivo cierra el diálogo de exportar, que muestra el anterior
   await tab.close();
 });
 
+test('la vista previa de un SVG muestra lo que sale en el archivo: la medida, sin tope, y el fondo', { skip, timeout: 60000 }, async () => {
+  // 2 equipos muy juntos y el resto lejos: para separar las etiquetas el dibujo mide unas 10000 unidades de lado.
+  const at = (n, type, x, y) => deviceXml({ id: `save-ref-id:${n}`, name: `Equipo ${n}`, type, model: 'PT', x, y });
+  const network = networkXml([at(1, 'Pc', 0, 0), at(2, 'Pc', 26, 0), at(3, 'Switch', 3000, 3000)],
+    [linkXml('save-ref-id:1', 'FastEthernet0', 'save-ref-id:3', 'Fa0/1'), linkXml('save-ref-id:2', 'FastEthernet0', 'save-ref-id:3', 'Fa0/2')]);
+  const tab = await browser.tab();
+  await openFile(tab, 'lejos.pkt', buildLegacyFile(network));
+  await tab.evaluate(`document.querySelector('[data-export]').click();
+    for (const field of ['[value=svg]', '[name=transparent]']) document.querySelector('[data-export-form] input' + field).click()`);
+  await tab.waitFor("document.querySelector('[data-preview-frame] > canvas')");
+  const shown = await tab.evaluate(`({
+    size: document.querySelector('[data-preview-note]').textContent.match(/\\d+ × \\d+/)[0],
+    background: document.querySelector('[data-preview-frame] > canvas').getContext('2d').getImageData(0, 0, 1, 1).data[3],
+  })`);
+
+  const download = nextDownload();
+  await tab.evaluate("document.querySelector('[data-export-form]').requestSubmit()");
+  const svg = readFileSync((await download).path, 'utf8');
+  const [, width, height] = svg.match(/ width="(\d+)" height="(\d+)"/);
+  assert.ok(width * height > 16.7e6, `el dibujo entra en un lienzo: ${width} × ${height}`);
+  assert.doesNotMatch(svg, /<rect/);
+  assert.deepEqual(shown, { size: `${width} × ${height}`, background: 0 });
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
 test('el diálogo de exportar arranca con el formato y la medida de la última vez', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab({ storage: { 'trenza.export': JSON.stringify({ network: { format: 'jpg', size: 'qhd', guide: false, transparent: false } }) } });
   await openFile(tab, 'red.pkt', buildLegacyFile(LAB));

@@ -1,5 +1,5 @@
 import { countOf, t } from '../i18n.js';
-import { VECTOR_FORMATS, renderNetworkPreview, sizeLabel } from './export.js';
+import { allowsTransparency, renderNetworkPreview, sizeLabel } from './export.js';
 
 // Al doble de lo que ocupa en pantalla, para pantallas densas.
 const PREVIEW_WIDTH = 1800;
@@ -24,15 +24,14 @@ export function createExportPreview({ frame, note, lens, lensCanvas }) {
       if (mine !== token) return;
 
       frame.replaceChildren(result.canvas, lens);
-      frame.classList.toggle('preview--alpha', request.transparent && request.format === 'png');
-      current = { canvas: result.canvas, design: result.design, magnify: result.magnify };
+      frame.classList.toggle('preview--alpha', request.transparent && allowsTransparency(request.format));
+      current = result;
       lens.hidden = true;
 
-      const measure = VECTOR_FORMATS.includes(request.format)
-        ? `${Math.round(result.width)} × ${Math.round(result.height)}`
-        : `${result.width} × ${result.height} px`;
+      const vector = request.format === 'svg';
+      const measure = `${result.width} × ${result.height}${vector ? '' : ' px'}`;
       const paper = request.format === 'pdf' && request.size !== 'fit' && sizeLabel(request.size);
-      const crowded = VECTOR_FORMATS.includes(request.format) ? 'export.previewCrowded' : 'export.previewCrowdedRaster';
+      const crowded = vector ? 'export.previewCrowded' : 'export.previewCrowdedRaster';
       const touching = result.crowded > 0 ? t(crowded, { crowded: countOf('labels', result.crowded) }) : '';
 
       note.textContent = [paper, measure, touching].filter(Boolean).join(' · ');

@@ -124,6 +124,8 @@ function chromeFor(width) {
   };
 }
 
+export const allowsTransparency = (format) => format === 'png' || format === 'svg';
+
 const EXPORT_FORMATS = {
   png: { extension: 'png', mime: 'image/png' },
   jpg: { extension: 'jpg', mime: 'image/jpeg' },
@@ -522,10 +524,14 @@ function canvasSizeFor(format, size) {
   };
 }
 
+// En unidades enteras: con decimales el fondo no llega al borde y queda una franja sin pintar.
+const svgSize = ({ design }) => ({ width: Math.ceil(design.width), height: Math.ceil(design.height) });
+
+// Un SVG pasa por acá sólo para su vista previa, que dice la medida del archivo.
 async function renderNetworkToCanvas(model, request, budget) {
   const { format, name: title, size, showInfrastructure, guide, language, theme } = request;
-  const { vector } = EXPORT_FORMATS[format];
-  const transparent = request.transparent && format === 'png';
+  const vector = format === 'svg';
+  const transparent = request.transparent && allowsTransparency(format);
   const palette = readPalette(theme);
   await labelFontsReady();
 
@@ -535,11 +541,11 @@ async function renderNetworkToCanvas(model, request, budget) {
     const plan = planExport(model, { showInfrastructure, guide, pixels, bounded: !vector });
     const { design } = plan;
     // Ajustar al diagrama no puede pasar del techo del lienzo: ahí se achica en vez de fallar.
-    const ceiling = pixels ? 1 : Math.min(1, Math.sqrt(MAX_CANVAS_PIXELS / (design.width * design.height)));
+    const ceiling = pixels || vector ? 1 : Math.min(1, Math.sqrt(MAX_CANVAS_PIXELS / (design.width * design.height)));
     const scale = plan.scale * ceiling;
 
-    const width = Math.round(design.width * scale);
-    const height = Math.round(design.height * scale);
+    const { width, height } = vector ? svgSize(plan)
+      : { width: Math.round(design.width * scale), height: Math.round(design.height * scale) };
 
     // La vista previa usa el mismo plan en menos píxeles.
     const shrink = budget ? Math.min(1, budget / width) : 1;
@@ -687,9 +693,7 @@ async function buildSvg(model, { name: title, showInfrastructure, guide, transpa
   return withLanguage(language, () => {
     const plan = planExport(model, { showInfrastructure, guide, pixels: null, bounded: false });
     const context = new SvgContext();
-    // En unidades enteras: con decimales el fondo no llega al borde y queda una franja sin pintar.
-    const width = Math.ceil(plan.design.width);
-    const height = Math.ceil(plan.design.height);
+    const { width, height } = svgSize(plan);
 
     if (!transparent) {
       context.fillStyle = palette.ground;
