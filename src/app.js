@@ -1133,6 +1133,7 @@ async function start() {
   wireGrip(elements.panelGrip, elements.panel, 'panel', -1, [280, 600]);
   window.addEventListener('resize', readGrips);
   window.addEventListener('resize', fitPanel);
+  window.addEventListener('resize', () => state.packetTable?.fill());
   wireExportDialog({ elements, state, setStatus });
   setStatus('status.idle');
 

@@ -437,6 +437,30 @@ test('la fila a la que llevan las flechas se ve entera, con su anillo de foco', 
   }
 });
 
+test('la tabla de paquetes dibuja las filas a medida que hacen falta', { skip, timeout: 60000 }, async () => {
+  const packets = Array.from({ length: 2000 }, (_, n) => ({ bytes: new Uint8Array(60), originalLength: 60, linkType: 1, timestamp: n / 1000 }));
+  const tab = await browser.tab({ width: 1366, height: 768 });
+  await tab.open(`${site.url}/`);
+  await tab.chooseFile('[data-file-input]', saveFile('dosmil.pcap', Buffer.from(await toPcap(packets).blob.arrayBuffer())));
+  const rows = "document.querySelectorAll('.packet-row').length";
+  const box = "document.querySelector('.packet-scroller')";
+  const scrolls = `${box}.scrollHeight > ${box}.clientHeight`;
+  const redraw = "document.querySelector('.sortable').click(), true";
+  await tab.waitFor(`${rows} > 0`);
+  // Se rehacen con cada tecla del filtro: de entrada, pocas.
+  assert.equal(await tab.evaluate(rows), 100);
+  await tab.evaluate(`${box}.scrollTop = 1e6`);
+  await tab.waitFor(`${rows} === 400`);
+
+  // Si no llenan la ventana no hay barra que pida las que siguen.
+  await tab.evaluate(redraw);
+  await tab.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 5000, deviceScaleFactor: 1, mobile: false });
+  await tab.waitFor(scrolls);
+  assert.equal(await tab.evaluate(`${redraw} && ${scrolls}`), true);
+  assert.deepEqual(tab.problems, []);
+  await tab.close();
+});
+
 test('en un teléfono el buscador y la ayuda de la captura no van pegados a los bordes, y el nombre del archivo se ve entero', { skip, timeout: 60000 }, async () => {
   const tab = await phone(390, 844);
   await tab.open(`${site.url}/?src=/showcase/captura-ejemplo.pcap`);

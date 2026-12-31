@@ -3,7 +3,9 @@ import { parseConversation } from '../pkt/query.js';
 import { createButton, createElement, definitionList, isShortcut, panelHead, pickRow, section, spokenGap } from './inspector.js';
 import { countOf, getLocale, t } from '../i18n.js';
 
-const PAGE_SIZE = 300;
+// Las primeras filas se rehacen con cada tecla del filtro; las demás se suman al desplazarse.
+const FIRST_ROWS = 100;
+const MORE_ROWS = 300;
 const dumpBytes = new WeakMap();
 
 const ROW_STEPS = {
@@ -281,10 +283,10 @@ export class PacketTableView {
     this.body.addEventListener('keydown', (event) => this.navigate(event));
     table.append(head, this.body);
 
-    const scroller = createElement('div', 'packet-scroller');
-    scroller.classList.toggle('has-ipv6', this.hasIpv6);
-    scroller.append(table);
-    this.container.append(scroller);
+    this.scroller = createElement('div', 'packet-scroller');
+    this.scroller.classList.toggle('has-ipv6', this.hasIpv6);
+    this.scroller.append(table);
+    this.container.append(this.scroller);
 
     if (this.visible.length === 0) {
       // Sin filas la parada queda en los encabezados.
@@ -294,14 +296,18 @@ export class PacketTableView {
     }
 
     this.appendRows();
-    scroller.addEventListener('scroll', () => {
-      const nearBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 200;
-      if (nearBottom) this.appendRows();
-    });
+    this.fill();
+    this.scroller.addEventListener('scroll', () => this.fill());
+  }
+
+  // Con una vista entera por delante, un deslizamiento rápido no topa con el final.
+  fill() {
+    const { scrollTop, clientHeight, scrollHeight } = this.scroller;
+    if (scrollTop + clientHeight * 2 > scrollHeight) this.appendRows();
   }
 
   appendRows() {
-    const slice = this.visible.slice(this.rendered, this.rendered + PAGE_SIZE);
+    const slice = this.visible.slice(this.rendered, this.rendered + (this.rendered === 0 ? FIRST_ROWS : MORE_ROWS));
     if (slice.length === 0) return;
 
     const fragment = document.createDocumentFragment();
