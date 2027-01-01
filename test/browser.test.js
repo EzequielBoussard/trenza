@@ -463,7 +463,7 @@ test('la tabla de paquetes dibuja las filas a medida que hacen falta', { skip, t
   await tab.close();
 });
 
-test('en un teléfono el buscador y la ayuda de la captura no van pegados a los bordes, y el nombre del archivo se ve entero', { skip, timeout: 60000 }, async () => {
+test('en un teléfono la captura respeta los márgenes y muestra entero el nombre del archivo', { skip, timeout: 60000 }, async () => {
   const tab = await phone(390, 844);
   await tab.open(`${site.url}/?src=/showcase/captura-ejemplo.pcap`);
   await tab.waitFor("document.querySelectorAll('.packet-row').length === 30");
@@ -920,7 +920,7 @@ test('el zoom con la rueda deja quieto lo que está bajo el puntero', { skip, ti
   await tab.close();
 });
 
-test('lo que es del navegador sigue siendo suyo: soltar texto, el botón derecho y las flechas con Alt, Ctrl o Cmd', { skip, timeout: 60000 }, async () => {
+test('soltar texto, el clic derecho y las flechas con Alt, Ctrl o Cmd quedan para el navegador', { skip, timeout: 60000 }, async () => {
   const tab = await browser.tab();
   // dispatchEvent devuelve false si alguien frenó el evento.
   const press = `(selector, key, modifier) => {

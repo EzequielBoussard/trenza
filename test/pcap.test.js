@@ -217,7 +217,7 @@ const SAME_NAME = u16(0xc00c);
 const dns = (flags, asked, answered, ...parts) => Buffer.concat([u16(7, flags, asked, answered, 0, 0), ...parts]);
 const summaryOf = (packet) => packet.summary.split(' · ');
 
-test('un DNS dice qué nombre se pregunta y qué dirección se respondió, aunque la respuesta pase por otro nombre', () => {
+test('un DNS dice qué nombre se pregunta y qué dirección se respondió, también con un CNAME', () => {
   assert.deepEqual(summaryOf(carry(17, 50000, 53, dns(0x0100, 1, 0, question('www.example.com', 1)))),
     ['Asks for www.example.com (A)', 'UDP 50000 > 53 len=33']);
 
@@ -424,7 +424,7 @@ test('sobrevive a un paquete truncado', () => {
   assert.equal(packet.layers.length, 0);
 });
 
-test('un encabezado cortado se dice, sin direcciones ni puertos inventados, y las capas leídas se pueden abrir', () => {
+test('un encabezado cortado se avisa, sin inventar direcciones ni puertos', () => {
   const tcp = Buffer.alloc(20);
   tcp.writeUInt16BE(80, 0);
   tcp[12] = 0x50;
@@ -440,7 +440,7 @@ test('un encabezado cortado se dice, sin direcciones ni puertos inventados, y la
   assert.deepEqual(cutAt(14 + 20 + 20), ['10.0.0.1', 'HTTP', 'Ethernet,IPv4,TCP', 'TCP 80 > 0 [] len=0']);
 });
 
-test('un fragmento que no es el primero lleva datos del medio: no se leen como puertos ni como tipo de ICMP', () => {
+test('en un fragmento que no es el primero no se leen puertos ni tipo de ICMP', () => {
   const fragment = ipv4(1, '10.0.0.1', '10.0.0.2', Buffer.alloc(40, 'a'));
   // El desplazamiento va en unidades de 8 bytes.
   fragment.writeUInt16BE(1480 / 8, 6);

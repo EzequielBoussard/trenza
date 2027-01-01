@@ -12,29 +12,20 @@ Visor web de sólo lectura para archivos `.pkt`, `.pka` y `.pkz` de Cisco Packet
 
 Con un `.pkt`, `.pka` o `.pkz`:
 
-- Dibuja la topología lógica con las posiciones guardadas en el archivo.
-- Explica en una frase qué es cada tipo de equipo, con el mismo símbolo que en el diagrama. Elegir un tipo deja a la vista sólo esos equipos.
-- Muestra de cada equipo las interfaces y direcciones (también IPv6 y las que asignó un DHCP), la red Wi-Fi, las VLAN, las rutas estáticas, RIP, OSPF y EIGRP, las listas de acceso y dónde están aplicadas, las redes que reparte por DHCP y su ubicación en la vista física. La `running-config` se puede copiar.
-- De las VLAN muestra también la de voz y la nativa de cada tronco, y en una computadora, la del puerto del switch donde está enchufada.
-- Cada cable dice qué equipos y puertos une, de qué tipo es y cuánto mide. En el panel, el equipo del otro lado de cada conexión se elige con un clic.
-- Busca equipos por nombre, tipo, dirección, subred (`192.168.1.0/24`), VLAN (`vlan 10`), red Wi-Fi o MAC (en el formato de una captura o en el de IOS), y apaga en el diagrama los que no coinciden. En una VLAN entran también los equipos enchufados a sus puertos de acceso.
-- Señala errores frecuentes de configuración, sin simular la red, y dice cómo se suelen arreglar. Los equipos de cada aviso quedan marcados en el diagrama.
-  - Direcciones repetidas, máscaras y puertas de enlace equivocadas, y equipos sin respuesta del DHCP.
-  - Puertos apagados con un cable conectado, y cables entre redes o VLAN distintas.
-  - Rutas con un salto que no se alcanza y listas de acceso sin reglas.
-- Lista las redes IP con cuántos equipos tiene cada una, y elegir una deja a la vista sólo esos.
-- Muestra el camino por cables entre 2 equipos, con el puerto por el que entra y sale en cada uno.
-- Compara la red con otra versión guardada en otro archivo, o con la red inicial de una actividad: equipos nuevos, quitados y con cambios, conexiones nuevas, quitadas o que cambiaron de puerto, y las líneas de configuración que cambiaron en cada equipo.
-- Exporta el diagrama como PNG, JPG, SVG o PDF, en inglés o español y con tema claro u oscuro, o lo copia como imagen. En el SVG ninguna etiqueta queda encimada, aun con miles de equipos.
-- Exporta el inventario en CSV: una fila por dirección de cada equipo, con interfaz, máscara, puerta de enlace, estado y ubicación.
-- En una actividad (`.pka`) muestra además sus instrucciones, con la tabla de direcciones y los comandos, y la red tal como se guardó. La red de respuesta no se muestra: en Packet Tracer la protege la contraseña de la actividad.
+- Dibuja la topología con las posiciones guardadas en el archivo y explica en una frase qué es cada tipo de equipo.
+- Muestra de cada equipo las interfaces y direcciones, la red Wi-Fi, las VLAN, las rutas estáticas, RIP, OSPF y EIGRP, las listas de acceso, las redes que reparte por DHCP y la `running-config`.
+- Busca por nombre, tipo, dirección, subred (`192.168.1.0/24`), VLAN (`vlan 10`), red Wi-Fi o MAC, y apaga en el diagrama lo que no coincide.
+- Señala errores frecuentes de configuración, sin simular la red, y dice cómo se suelen arreglar: direcciones repetidas, puertas de enlace o máscaras equivocadas, puertos apagados con un cable, VLAN distintas en cada punta, rutas con un salto que no se alcanza.
+- Muestra el camino por cables entre 2 equipos.
+- Compara la red con otra versión guardada en otro archivo: equipos, conexiones y líneas de configuración que cambiaron.
+- Exporta el diagrama como PNG, JPG, SVG o PDF, y el inventario de equipos en CSV.
+- En una actividad (`.pka`) muestra las instrucciones y la red tal como se guardó. La red de respuesta no se muestra: en Packet Tracer la protege la contraseña de la actividad.
 
 Con un `.pcap` o `.pcapng`:
 
-- Lista los paquetes con tiempo, direcciones y protocolo, con filtro y orden por columna.
-- Resume las conversaciones (los pares de direcciones con más paquetes). Elegir una, o un paquete de ella, deja en la tabla sólo esa conversación.
-- Desglosa cada paquete por capas y muestra el volcado hexadecimal. Los protocolos comunes (DHCP, DNS, ARP, ping y otros) traen una línea que dice para qué sirven.
-- Lee los mensajes que viajan sin cifrar: qué nombre pregunta un DNS y qué le contestan, qué dirección ofrece un DHCP, qué página pide un HTTP y con qué servidor se abre una conexión HTTPS.
+- Lista los paquetes, con filtro y orden por columna, y resume las conversaciones.
+- Desglosa cada paquete por capas, con el volcado hexadecimal y una línea que dice para qué sirve el protocolo.
+- Lee los mensajes que viajan sin cifrar: qué nombre pregunta un DNS, qué dirección ofrece un DHCP, qué página pide un HTTP y con qué servidor se abre una conexión HTTPS.
 - Exporta la captura, o los paquetes seleccionados, como CSV o pcap.
 
 Es sólo un visor: para editar o simular sigue haciendo falta Packet Tracer.
@@ -43,11 +34,9 @@ Es sólo un visor: para editar o simular sigue haciendo falta Packet Tracer.
 
 - Abrir un archivo con el botón o arrastrándolo a la página.
 - `?src=<url>` abre un archivo publicado en otro sitio, si ese servidor permite CORS (por ejemplo `raw.githubusercontent.com`). Sólo se aceptan direcciones `https`.
-- `/demo` abre la red de ejemplo de `showcase/`. La portada también ofrece una captura de ejemplo.
-- El nombre de un equipo después de `#` lo deja elegido al abrir: [`/demo#Router Principal`](https://trenza.pages.dev/demo#Router%20Principal). Sirve también con `?src=`.
-- Teclado: `/` va al buscador, las flechas recorren la lista, el diagrama y la tabla de paquetes (desde la primera fila, arriba lleva a los encabezados para ordenar), y Escape quita la selección.
-- Junto a los botones de zoom, uno pliega el panel de detalles para darle su ancho al diagrama.
-- En un teléfono, 1 dedo desplaza la página aunque esté sobre el diagrama, y 2 lo mueven y lo acercan. La lista de equipos va plegada y se muestra al buscar, y el detalle de cada paquete va debajo de su fila.
+- `/demo` abre la red de ejemplo, y el nombre de un equipo después de `#` lo deja elegido: [`/demo#Router Principal`](https://trenza.pages.dev/demo#Router%20Principal). Sirve también con `?src=`.
+- Teclado: `/` va al buscador, las flechas recorren la lista, el diagrama y la tabla de paquetes, y Escape quita la selección.
+- En un teléfono, 1 dedo desplaza la página y 2 mueven el diagrama.
 - Funciona sin conexión después de la primera visita, y en Chrome, Edge o un teléfono se puede instalar como aplicación.
 
 ## Cómo se lee un `.pkt`
@@ -71,7 +60,7 @@ Son módulos ES servidos tal cual, sin dependencias ni paso de compilación.
 npm test
 ```
 
-Las pruebas usan `node:test`. Las que necesitan una página abren Chrome o Edge sin ventana y lo manejan por el protocolo de DevTools; si no hay ninguno instalado se saltan (en CI fallan), y `CHROME_PATH` indica otro. Las de `test/engines.test.js` repiten lo principal en Firefox o Safari por WebDriver: `WEBDRIVER=firefox` usa geckodriver y `WEBDRIVER=safari`, safaridriver. GitHub Actions corre todo en cada push, en Chrome, Firefox y Safari. Para mirar un cambio alcanza con servir la carpeta con cualquier servidor estático: abriendo `index.html` desde el disco los módulos no cargan.
+Las pruebas usan `node:test`. Las que necesitan una página abren el Chrome o el Edge instalado, sin ventana. GitHub Actions corre todo en cada push y repite lo principal en Firefox y Safari. Para mirar un cambio alcanza con servir la carpeta con cualquier servidor estático: abriendo `index.html` desde el disco los módulos no cargan.
 
 ```
 src/
@@ -91,7 +80,7 @@ Se despliega en Cloudflare Pages sin comando de compilación. `_headers` define 
 
 Safari 16.4, Chrome 86 y Firefox 113 en adelante. En Safari y Firefox el límite lo pone `DecompressionStream`, que es lo que descomprime el `.pkt`; en Chrome, `replaceChildren`. Para abrir un `.pkz` hace falta Chrome 103, por `deflate-raw`.
 
-Está probado con archivos reales de Packet Tracer 5.0, 5.3.3, 7.2.1, 7.2.2, 7.3.0, 7.3.1, 8.1.0, 8.2.1 y 9.0.1, de entre 2 y 71 equipos, en `.pkt`, `.pka` y `.pkz`. Además abre sin errores otras 299 redes de las versiones 5.2 a 9.0, y en sus 598 equipos con IOS las rutas, listas de acceso, protocolos, puertos de acceso y troncos leídos coinciden con la configuración. Con redes más grandes, armadas copiando la de ejemplo, una de 1000 equipos abre en menos de 1 segundo, una de 4000 en 3 y una de 16000 en 12, sin etiquetas encimadas.
+Está probado con archivos reales de Packet Tracer 5.0 a 9.0.1. Una red de 1000 equipos abre en menos de 1 segundo y una de 4000 en 3.
 
 ## Contribuir
 

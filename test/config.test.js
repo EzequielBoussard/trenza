@@ -65,7 +65,7 @@ test('lee las interfaces con su dirección, su descripción y si están apagadas
   assert.equal(interfaces[1].enabled, false, 'shutdown no apagó la interfaz');
 });
 
-test('una dirección que asigna otro queda pendiente, y la de un prefijo delegado se muestra como está escrita', () => {
+test('una dirección por DHCP o de un prefijo delegado queda pendiente', () => {
   const config = `
 !
 interface GigabitEthernet0/0
@@ -342,7 +342,7 @@ ipv6 router ospf 20
   assert.deepEqual(protocols[1].networks, ['Serial0/1/0 area 1']);
 });
 
-test('RIPng y EIGRP de IPv6 se activan en cada interfaz, y una con OSPF en los 2 protocolos cuenta en ambos', () => {
+test('RIPng, EIGRP de IPv6 y OSPFv3 se leen de cada interfaz', () => {
   const config = `
 !
 interface GigabitEthernet0/0
@@ -624,7 +624,7 @@ test('el mismo cable con el puerto nombrado distinto cambió de puerto, sin apar
   assert.deepEqual(result.linksMoved.map(({ before: old, after: now }) => `${old.fromPort} > ${now.toPort}`), ['FastEthernet > FastEthernet0']);
 });
 
-test('la revisión encuentra direcciones repetidas, puertas de enlace fuera de la red o que nadie tiene, puertos apagados y cables entre redes', () => {
+test('la revisión encuentra los errores de direcciones, puertas de enlace, puertos y cables', () => {
   const pc = (id, address, gateway, plug) => ({
     id,
     category: 'endpoint',
@@ -772,7 +772,7 @@ test('un router hogareño con su dirección leída cuenta como cualquier otro pa
   assert.deepEqual(kinds([pc('192.168.0.254'), box('wireless', [{ address: 'dhcp', mask: '', pending: true }])]), []);
 });
 
-test('lo que está detrás de un router hogareño es otro segmento, y su propia dirección cuenta en el de adentro', () => {
+test('lo que está detrás de un router hogareño es otro segmento', () => {
   const link = (port, peerId, peerPort) => ({ port, peerId, peerPort });
   const pc = (id, address, peerId, peerPort) => ({
     id, category: 'endpoint', interfaces: [{ name: '', addresses: [{ address, mask: '255.255.255.0' }], enabled: true }],
@@ -810,7 +810,7 @@ test('una subinterfaz está en el cable de su interfaz, y 2 con eui-64 en la mis
     router('2', 'GigabitEthernet0/0', '2001:db8:3::/64 eui-64', '')), []);
 });
 
-test('la dirección virtual de HSRP vale como puerta de enlace y no choca entre los 2 routers que la comparten', () => {
+test('la dirección virtual de HSRP vale como puerta de enlace y no cuenta como repetida', () => {
   const config = (address) => ['interface GigabitEthernet0/0', ` ip address ${address} 255.255.255.0`, ' standby version 2',
     ' standby 1 ip 192.168.1.254', ' standby 1 priority 150', '!'];
   const router = (id, address) => ({
@@ -865,7 +865,7 @@ test('avisa cuando un cable entre 2 switches une VLAN distintas', () => {
   assert.deepEqual(found(access(10), [' no switchport', ' ip address 10.0.0.1 255.255.255.0']), [], 'un puerto con dirección no es de una VLAN');
 });
 
-test('avisa de una ruta con un salto inalcanzable, de una lista sin reglas y de un DHCP con la puerta de enlace afuera', () => {
+test('avisa de rutas sin salto alcanzable, listas sin reglas y DHCP con la puerta de enlace afuera', () => {
   const found = (...lines) => reviewNetwork([configured('r', 'router', [
     'interface GigabitEthernet0/0', ' ip address 192.168.1.1 255.255.255.0', ...lines,
   ])]);
@@ -887,7 +887,7 @@ test('avisa de una ruta con un salto inalcanzable, de una lista sin reglas y de 
   assert.deepEqual(pool('192.168.1.1'), []);
 });
 
-test('un ASA nombra la interfaz antes del destino de la ruta, y un prefijo IPv6 que empieza con letra no es una interfaz', () => {
+test('en una ruta de un ASA va primero la interfaz, y un prefijo IPv6 no se confunde con ella', () => {
   assert.deepEqual(readRoutes([
     'route outside 0.0.0.0 0.0.0.0 203.0.113.1 1',
     'ipv6 route outside ::/0 2001:db8::225',
