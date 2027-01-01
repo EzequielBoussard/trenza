@@ -78,12 +78,21 @@ test('el ejemplo que pide la cabecera en /demo es el mismo que abre el visor', (
   assert.ok(readFileSync(new URL(`..${path}`, import.meta.url)).length > 0);
 });
 
+// Pages contesta con el index a una ruta que no existe, así que un archivo mal nombrado no da ningún error.
+test('cada archivo que nombran la página, el estilo, el manifiesto y la caché existe', () => {
+  for (const file of ['index.html', 'src/styles.css', 'site.webmanifest', 'sw.js']) {
+    const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const paths = [...text.matchAll(/["' ](?:https:\/\/trenza\.pages\.dev)?(\/[\w/.-]+\.\w+)/g)].map((match) => match[1]);
+    assert.ok(paths.length > 0, file);
+    assert.deepEqual(paths.filter((path) => !existsSync(new URL(`..${path}`, import.meta.url))), [], file);
+  }
+});
+
 // Sin conexión el visor sale de la lista de sw.js: un módulo que falte deja la página en blanco.
-test('la caché sin conexión y las precargas nombran todos los módulos, y nada que no exista', () => {
+test('la caché sin conexión y las precargas nombran todos los módulos', () => {
   const worker = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const shell = [...worker.match(/const SHELL = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
-  for (const path of shell) assert.ok(existsSync(new URL(`..${path === '/' ? '/index.html' : path}`, import.meta.url)), path);
 
   const modules = readdirSync(new URL('../src', import.meta.url), { recursive: true })
     .filter((file) => file.endsWith('.js'))

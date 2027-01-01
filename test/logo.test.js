@@ -7,9 +7,9 @@ const strands = (name) => [...readFileSync(new URL(`../${name}`, import.meta.url
   .matchAll(/<path[^>]* d="([^"]+)"/g)].map((match) => match[1]);
 
 test('el encabezado dibuja la misma trenza que el favicon', () => {
-  const logo = strands('logo.svg');
+  const logo = strands('icons/logo.svg');
   assert.equal(logo.length, 2);
-  assert.deepEqual(strands('favicon.svg'), logo);
+  assert.deepEqual(strands('icons/favicon.svg'), logo);
   assert.deepEqual(strands('index.html').slice(0, 2), logo);
 });
 

@@ -66,10 +66,12 @@ Las pruebas usan `node:test`. Las que necesitan una página abren el Chrome o el
 src/
   app.js        estado de la aplicación y conexión entre vistas
   i18n.js       textos en inglés y español
+  styles.css    estilos, con los temas claro y oscuro
   pkt/          descifrado (twofish, eax, decode), modelo de red (model, config), búsqueda, comparación y revisión
   pcap/         lectura de capturas, disección por capas y exportación
   view/         diagrama, reparto de etiquetas, exportación, inspector, tabla de paquetes
 sw.js           caché para uso sin conexión
+showcase/       red y captura de ejemplo, e imágenes de la portada
 scripts/        generador de la captura de ejemplo
 test/           pruebas con node:test
 ```
@@ -84,7 +86,7 @@ Está probado con archivos reales de Packet Tracer 5.0 a 9.0.1. Una red de 1000 
 
 ## Contribuir
 
-Si un archivo no abre o se ve mal, abrí un issue con la versión de Packet Tracer con la que se guardó. Cómo reportar problemas y proponer cambios está en [CONTRIBUTING.md](CONTRIBUTING.md); las vulnerabilidades se reportan en privado, como dice [SECURITY.md](SECURITY.md).
+Si un archivo no abre o se ve mal, abrí un issue con la versión de Packet Tracer con la que se guardó. Cómo reportar problemas y proponer cambios está en [CONTRIBUTING.md](.github/CONTRIBUTING.md); las vulnerabilidades se reportan en privado, como dice [SECURITY.md](.github/SECURITY.md).
 
 ## Licencia
 

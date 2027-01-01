@@ -5,12 +5,12 @@ const CACHE = 'trenza';
 // Tiene que coincidir con el grafo de imports de app.js (y con los modulepreload del index).
 const SHELL = [
   '/',
-  '/styles.css',
+  '/src/styles.css',
   '/site.webmanifest',
-  '/favicon.svg',
-  '/apple-touch-icon.png',
+  '/icons/favicon.svg',
+  '/icons/apple-touch-icon.png',
   // El navegador lo pide al leer el manifiesto, también sin conexión.
-  '/web-app-manifest-192x192.png',
+  '/icons/web-app-manifest-192x192.png',
   '/showcase/red-supermercado.pkt',
   '/showcase/captura-ejemplo.pcap',
   // Sólo el subconjunto latino; latin-ext se guarda si alguna vez se pide.
@@ -60,10 +60,10 @@ function isOwn(request) {
 // Cualquier dirección devuelve el mismo index: guardado por la suya, cada ?src= dejaría otra copia y su rastro.
 const isPage = (response) => Boolean(response.headers.get('Content-Type')?.startsWith('text/html'));
 
-// Lo que nadie va a pedir: un módulo o un ejemplo que salió de la lista, u otra copia del index.
+// Lo que nadie va a pedir: un archivo de la raíz, un módulo o un ejemplo que salió de la lista, u otra copia del index.
 function isRetired(request) {
   const { pathname, search } = new URL(request.url);
-  const listed = /^\/(src\/.+\.js|showcase\/.+\.(pkt|pcap))$/.test(pathname);
+  const listed = /^\/([^/]+|src\/.+\.js|showcase\/.+\.(pkt|pcap))$/.test(pathname);
   const page = search !== '' || !pathname.includes('.');
   return (listed || page) && !SHELL.includes(pathname + search);
 }

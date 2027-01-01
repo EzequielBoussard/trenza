@@ -1389,7 +1389,7 @@ test('sin conexión el visor sale de la caché: la portada, la captura y /demo c
   // Lo que pudo dejar una versión anterior: al activarse, el trabajador lo borra.
   await tab.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `if (navigator.serviceWorker && !navigator.serviceWorker.controller) caches.open('trenza').then((cache) => {
-      for (const old of ['/demo', '/?src=https://example.com/red.pkt', '/src/viejo.js']) cache.put(old, new Response('viejo'));
+      for (const old of ['/demo', '/?src=https://example.com/red.pkt', '/viejo.css', '/src/viejo.js']) cache.put(old, new Response('viejo'));
     });`,
   });
   // Sin ventana el registro falla de vez en cuando: la visita siguiente lo vuelve a intentar, como
@@ -1409,7 +1409,7 @@ test('sin conexión el visor sale de la caché: la portada, la captura y /demo c
   await tab.open(`${own.url}/?src=/showcase/red-supermercado.pkt`);
   await tab.waitFor("document.querySelectorAll('svg.topology .node').length === 71");
   const pages = `caches.open('trenza').then((cache) => cache.keys()).then((saved) => saved.map(({ url }) => url.slice(location.origin.length))
-    .filter((path) => path.includes('?') || !path.includes('.') || path === '/src/viejo.js').join(' '))`;
+    .filter((path) => path.includes('?') || !path.includes('.') || path.includes('viejo')).join(' '))`;
   await tab.waitFor(`${pages}.then((found) => found === '/')`, 5000).catch(async (error) => {
     throw new Error(`${error.message}; ${await tab.evaluate(pages)}`);
   });

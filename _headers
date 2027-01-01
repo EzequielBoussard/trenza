@@ -26,11 +26,9 @@
   Cache-Control: public, max-age=31536000, immutable
 
 # Iconos y archivos del ejemplo casi no cambian: un día de caché evita un 304 por visita.
-/*.png
+/favicon.ico
   Cache-Control: public, max-age=86400
-/*.svg
-  Cache-Control: public, max-age=86400
-/*.ico
+/icons/*
   Cache-Control: public, max-age=86400
 /showcase/*
   Cache-Control: public, max-age=86400
